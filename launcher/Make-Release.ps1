@@ -1,0 +1,63 @@
+# Builds KakunaRecomp.zip from a release build of this tree:
+#   $env:LARP_BUILD='kakuna-vX.Y.Z'; cargo build --release -p larp
+#   launcher\build.cmd
+#   launcher\Make-Release.ps1 -Tag vX.Y.Z -Agility <folder with D3D12Core.dll> -Fsr <folder with amd_fidelityfx_*.dll> -Out <folder>
+# The zip holds the launcher, bin\larp.exe, bin\D3D12 (Agility SDK runtime), bin\fsr (AMD FidelityFX),
+# bin\shader-replace (the compiled replacement shaders), version.txt and the license and notes.
+param(
+    [Parameter(Mandatory)] [string] $Tag,
+    [Parameter(Mandatory)] [string] $Agility,
+    [Parameter(Mandatory)] [string] $Fsr,
+    [Parameter(Mandatory)] [string] $Out
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path $PSScriptRoot
+$stage = Join-Path $Out "stage-$Tag"
+if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+$bin = Join-Path $stage 'bin'
+New-Item -ItemType Directory -Force (Join-Path $bin 'D3D12'), (Join-Path $bin 'fsr'), (Join-Path $bin 'shader-replace') | Out-Null
+
+$need = @(
+    (Join-Path $repo 'target\release\larp.exe'),
+    (Join-Path $PSScriptRoot 'KakunaLauncher.exe'),
+    (Join-Path $Agility 'D3D12Core.dll'),
+    (Join-Path $Fsr 'amd_fidelityfx_loader_dx12.dll')
+)
+foreach ($f in $need) { if (-not (Test-Path $f)) { throw "Missing $f" } }
+$replace = Join-Path $repo 'target\shader-replace'
+if (-not (Get-ChildItem $replace -File -ErrorAction SilentlyContinue)) { throw "No compiled shaders in $replace" }
+
+Copy-Item (Join-Path $PSScriptRoot 'KakunaLauncher.exe') $stage
+Copy-Item (Join-Path $repo 'target\release\larp.exe') $bin
+Copy-Item (Join-Path $Agility '*.dll') (Join-Path $bin 'D3D12')
+Copy-Item (Join-Path $Fsr 'amd_fidelityfx_*.dll') (Join-Path $bin 'fsr')
+Copy-Item (Join-Path $replace '*') (Join-Path $bin 'shader-replace') -Recurse
+Copy-Item (Join-Path $repo 'LICENSE') (Join-Path $stage 'LICENSE.txt')
+Copy-Item (Join-Path $repo 'CREDITS.md') $stage
+Set-Content -Path (Join-Path $stage 'version.txt') -Value $Tag -Encoding ascii
+@"
+Kakuna's Recomp $Tag
+
+1. Extraia esta pasta num lugar seu (ex.: C:\Games\KakunaRecomp), fora da pasta do jogo.
+2. Instale o Visual C++ Redistributable x64 da Microsoft, se ainda nao tiver:
+   https://aka.ms/vs/17/release/vc_redist.x64.exe
+3. Abra o KakunaLauncher.exe, escolha a pasta da sua copia do jogo e clique em Jogar.
+4. Para atualizar, clique em Atualizar no launcher.
+
+Dentro do jogo: F10 abre o menu (FSR, geracao de quadros, teclado e mouse, FOV, texturas),
+F9 mostra o desempenho.
+
+Os arquivos do jogo nao vem junto: voce precisa da sua propria copia.
+Codigo-fonte e guia: https://github.com/Rodrigo-K-Fuchs/Kakuna-s-Recomp
+Licenca: GPL-3.0-or-later (LICENSE.txt). Creditos: CREDITS.md.
+"@ | Set-Content -Path (Join-Path $stage 'LEIA-ME.txt') -Encoding utf8
+
+$zip = Join-Path $Out 'KakunaRecomp.zip'
+if (Test-Path $zip) { Remove-Item -Force $zip }
+# tar.exe (in Windows 10 and later) writes a standard zip; Windows PowerShell's Compress-Archive
+# writes backslashes in the entries' paths.
+$names = Get-ChildItem $stage | ForEach-Object { $_.Name }
+& (Join-Path $env:SystemRoot 'System32\tar.exe') -a -c -f $zip -C $stage @names
+if ($LASTEXITCODE -ne 0) { throw "tar failed ($LASTEXITCODE)" }
+$hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+"zip: $zip ($([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB) sha256 $hash"
