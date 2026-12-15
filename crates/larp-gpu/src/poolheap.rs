@@ -202,6 +202,43 @@ pub(crate) fn hold(resource: &ID3D12Resource, heap: &ID3D12Heap) -> bool {
     }
 }
 
+/// `LARP_ALIAS_INIT=1`: each texture placed in the pool's heap is
+/// initialised (a barrier from the undefined layout to the one it was made
+/// in, with the discard flag) on the graphics queue ahead of the first
+/// submission after it was made ([`to_init`], `crate::host`
+/// `pool_init_send`). D3D12 asks it of a placed texture before its first
+/// use (`CreatePlacedResource`: a target or depth texture is cleared,
+/// discarded or copied into whole first); a committed one comes ready.
+/// The title, whose pool memory on the console needs nothing of the sort,
+/// takes a target into use at its first frame with no discard. Clancy
+/// measured it on an RX 7800 XT held to an 8 GB budget: the device lost at
+/// the world's first frames in 12 of 62 runs without it, 0 of 25 with it,
+/// the frame times alike. Off unless asked for. From ka1qux/clancy-larp
+/// 6944a2d and 848fdc1 (GPL-3.0).
+pub(crate) fn init_on() -> bool {
+    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        let on = std::env::var("LARP_ALIAS_INIT").as_deref().map(str::trim) == Ok("1");
+        tracing::info!(on, "alias pool: each texture placed in its heap is initialised (discarded) ahead of its first use (LARP_ALIAS_INIT)");
+        on
+    });
+    *ON
+}
+
+/// Textures placed in the pool's heap and not initialised yet, with the
+/// host layout each was made in ([`init_on`]).
+static TO_INIT: Mutex<Vec<(ID3D12Resource, u32)>> = Mutex::new(Vec::new());
+
+/// Texture `texture`, just placed in the pool's heap in host layout
+/// `layout`, is initialised ahead of the next submission ([`init_on`]).
+pub(crate) fn to_init(texture: &ID3D12Resource, layout: u32) {
+    TO_INIT.lock().unwrap_or_else(|e| e.into_inner()).push((texture.clone(), layout));
+}
+
+/// The textures [`to_init`] gave since the last call.
+pub(crate) fn take_to_init() -> Vec<(ID3D12Resource, u32)> {
+    std::mem::take(&mut *TO_INIT.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
 /// The description of a host buffer of `size` bytes, as
 /// `Host::uav_buffer_from` makes it.
 pub(crate) fn buffer_desc(size: u64) -> D3D12_RESOURCE_DESC {

@@ -1,5 +1,7 @@
 // Kakuna's Recomp launcher: picks the game's folder and executable, a few settings, and starts
-// the recompiler (bin\larp.exe) with them. Settings are kept in launcher.ini next to this program.
+// one of two recompilers with them: Kakuna Mix (our fusion, bin\larp.exe) or Clancy as it ships
+// (bin\clancy\clancy.exe, no setting of ours). Settings are kept in launcher.ini next to this program;
+// each recompiler has its own saves and cache folders.
 // Nothing is written into the game's folder.
 // "Atualizar" asks GitHub for the latest Release of the project, downloads its KakunaRecomp.zip
 // and, once this launcher has closed, copies it over this folder (launcher.ini, the saves, the
@@ -18,7 +20,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Kakuna's Recomp Launcher")]
-[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.1.0.0")]
 
 namespace Kakuna
 {
@@ -47,7 +49,10 @@ namespace Kakuna
         readonly Dictionary<string, string> ini = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         TextBox gameDir, gameExe, dataDir, cacheDir;
-        ComboBox console;
+        ComboBox recomp, console;
+        // The saves and cache folders of each recompiler (0 Kakuna Mix, 1 Clancy); the boxes show the chosen one's.
+        readonly string[] dataDirs = new string[2], cacheDirs = new string[2];
+        int shown;
         CheckBox lodCut, lightTriggers, writeLog, dred;
         Label status, versionLabel;
         Button play, update;
@@ -68,7 +73,7 @@ namespace Kakuna
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(660, 540);
+            ClientSize = new Size(660, 600);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 3, AutoSize = false };
@@ -77,14 +82,25 @@ namespace Kakuna
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
             Controls.Add(layout);
 
-            var title = new Label { Text = "Arquivos do jogo", Font = new Font(Font, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 0, 0, 6) };
-            layout.Controls.Add(title, 0, 0); layout.SetColumnSpan(title, 3);
+            var which = new Label { Text = "Recompilador", Font = new Font(Font, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 0, 0, 6) };
+            layout.Controls.Add(which, 0, 0); layout.SetColumnSpan(which, 3);
             layout.RowCount = 1;
+            recomp = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 380 };
+            recomp.Items.AddRange(new object[] { "Kakuna Mix (a nossa fusão, com os ajustes abaixo)", "Clancy seco (como o Clancy vem, sem ajustes nossos)" });
+            shown = Get("recomp", "mix") == "clancy" ? 1 : 0;
+            dataDirs[0] = Get("data_dir", Path.Combine(LocalApp(), "data-larp"));
+            cacheDirs[0] = Get("cache_dir", Path.Combine(LocalApp(), "cache-larp"));
+            dataDirs[1] = Get("data_dir_clancy", Path.Combine(LocalApp(), "data-clancy"));
+            cacheDirs[1] = Get("cache_dir_clancy", Path.Combine(LocalApp(), "cache-clancy"));
+            AddRow(layout, "Qual usar", recomp);
+
+            var title = new Label { Text = "Arquivos do jogo", Font = new Font(Font, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 14, 0, 6) };
+            AddFull(layout, title);
 
             gameDir = PathRow(layout, "Pasta do jogo", Get("game_dir", ""), true, "Escolha a pasta com os arquivos do jogo");
             gameExe = PathRow(layout, "Executável do jogo", Get("game_exe", ""), false, "Escolha o executável do jogo (.exe)");
-            dataDir = PathRow(layout, "Pasta dos saves", Get("data_dir", Path.Combine(LocalApp(), "data-larp")), true, "Onde os saves ficam");
-            cacheDir = PathRow(layout, "Pasta do cache", Get("cache_dir", Path.Combine(LocalApp(), "cache-larp")), true, "Onde ficam os shaders traduzidos (alguns GB)");
+            dataDir = PathRow(layout, "Pasta dos saves", dataDirs[shown], true, "Onde os saves ficam (cada recompilador tem a sua)");
+            cacheDir = PathRow(layout, "Pasta do cache", cacheDirs[shown], true, "Onde ficam os shaders traduzidos (alguns GB; cada recompilador tem a sua)");
 
             var gfx = new Label { Text = "Configurações", Font = new Font(Font, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 14, 0, 6) };
             AddFull(layout, gfx);
@@ -120,8 +136,11 @@ namespace Kakuna
 
             ShowVersion(null);
             SetStatus(justUpdated ? "Atualizado para a versão " + Installed() + "."
-                : File.Exists(Recompiler()) ? "Pronto." : "Não achei bin\\larp.exe ao lado do launcher. Clique em Atualizar para baixá-lo.");
+                : File.Exists(Recompiler()) ? "Pronto." : "Não achei " + RecompilerName() + " ao lado do launcher. Clique em Atualizar para baixá-lo.");
 
+            recomp.SelectedIndex = shown;
+            ShowRecomp(false);
+            recomp.SelectedIndexChanged += delegate { ShowRecomp(true); };
             gameDir.TextChanged += delegate { GuessExe(); };
             FormClosing += delegate { SaveIni(); };
             if (autoPlay) Shown += delegate { Launch(); };
@@ -130,7 +149,22 @@ namespace Kakuna
         }
 
         static string LocalApp() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KakunaRecomp"); }
-        string Recompiler() { return Path.Combine(home, "bin", "larp.exe"); }
+        bool Clancy() { return recomp != null && recomp.SelectedIndex == 1; }
+        string Recompiler() { return Clancy() ? Path.Combine(home, "bin", "clancy", "clancy.exe") : Path.Combine(home, "bin", "larp.exe"); }
+        string RecompilerName() { return Clancy() ? "bin\\clancy\\clancy.exe" : "bin\\larp.exe"; }
+
+        // Shows the chosen recompiler's folders (keeping what was typed for the other) and our settings for Kakuna Mix only.
+        void ShowRecomp(bool say)
+        {
+            dataDirs[shown] = dataDir.Text.Trim();
+            cacheDirs[shown] = cacheDir.Text.Trim();
+            shown = recomp.SelectedIndex;
+            dataDir.Text = dataDirs[shown];
+            cacheDir.Text = cacheDirs[shown];
+            lodCut.Enabled = lightTriggers.Enabled = dred.Enabled = !Clancy();
+            if (say && !busy) SetStatus(File.Exists(Recompiler()) ? (Clancy() ? "Clancy seco: roda como o Clancy vem, sem os ajustes abaixo." : "Pronto.")
+                : "Não achei " + RecompilerName() + ". Clique em Atualizar para baixar a versão completa.");
+        }
         string VersionFile() { return Path.Combine(home, "version.txt"); }
 
         string Installed()
@@ -165,13 +199,17 @@ namespace Kakuna
             var lines = new List<string> {
                 "# Kakuna's Recomp launcher",
                 "game_dir=" + gameDir.Text.Trim(), "game_exe=" + gameExe.Text.Trim(),
-                "data_dir=" + dataDir.Text.Trim(), "cache_dir=" + cacheDir.Text.Trim(),
+                "recomp=" + (Clancy() ? "clancy" : "mix"),
+                "data_dir=" + DataOf(0), "cache_dir=" + CacheOf(0),
+                "data_dir_clancy=" + DataOf(1), "cache_dir_clancy=" + CacheOf(1),
                 "console=" + (console.SelectedIndex == 1 ? "series-x" : "series-s"),
                 "lod_cut=" + B(lodCut), "light_triggers=" + B(lightTriggers), "log=" + B(writeLog), "dred=" + B(dred)
             };
             try { File.WriteAllLines(iniPath, lines.ToArray(), Encoding.UTF8); } catch { }
         }
         static string B(CheckBox c) { return c.Checked ? "1" : "0"; }
+        string DataOf(int i) { return i == shown ? dataDir.Text.Trim() : dataDirs[i]; }
+        string CacheOf(int i) { return i == shown ? cacheDir.Text.Trim() : cacheDirs[i]; }
 
         TextBox PathRow(TableLayoutPanel t, string label, string value, bool folder, string hint)
         {
@@ -238,6 +276,19 @@ namespace Kakuna
         Dictionary<string, string> Settings()
         {
             var e = new Dictionary<string, string>();
+            if (Clancy())
+            {
+                // Clancy as it ships: only where the game, the saves, the cache, its replacement shaders and FSR are.
+                string bin = Path.GetDirectoryName(Recompiler());
+                e["CLANCY_GAME_DIR"] = gameDir.Text.Trim();
+                e["CLANCY_DATA_DIR"] = dataDir.Text.Trim();
+                e["CLANCY_CACHE_DIR"] = cacheDir.Text.Trim();
+                e["CLANCY_SHADER_REPLACE"] = Path.Combine(bin, "shader-replace");
+                e["CLANCY_FSR_PATH"] = Path.Combine(home, "bin", "fsr");
+                return e;
+            }
+            // Clancy's two fixes for the card stopping as the world first loads (Kakuna Mix ports them, off by default).
+            e["LARP_ALIAS_INIT"] = "1"; e["LARP_SKIP_UNBUILT_RT"] = "1";
             if (lodCut.Checked)
             {
                 e["LARP_LOD_SCALE"] = "0.35"; e["LARP_SMALL_CULL"] = "2.5"; e["LARP_VEHICLE_LOD_BIAS"] = "0.5";
@@ -253,17 +304,19 @@ namespace Kakuna
         bool Ready()
         {
             string dir = gameDir.Text.Trim(), exe = gameExe.Text.Trim(), data = dataDir.Text.Trim(), cache = cacheDir.Text.Trim();
-            if (!File.Exists(Recompiler())) return Fail("Não achei o recompilador em bin\\larp.exe. Clique em Atualizar para baixá-lo.");
-            if (!File.Exists(Path.Combine(home, "bin", "D3D12", "D3D12Core.dll"))) return Fail("Falta bin\\D3D12\\D3D12Core.dll. Clique em Atualizar para baixar a versão completa.");
+            if (!File.Exists(Recompiler())) return Fail("Não achei o recompilador em " + RecompilerName() + ". Clique em Atualizar para baixá-lo.");
+            if (!File.Exists(Path.Combine(Path.GetDirectoryName(Recompiler()), "D3D12", "D3D12Core.dll"))) return Fail("Falta o D3D12Core.dll ao lado de " + RecompilerName() + ". Clique em Atualizar para baixar a versão completa.");
             if (!Directory.Exists(dir)) return Fail("Escolha a pasta do jogo.");
             if (!File.Exists(exe)) return Fail("Escolha o executável do jogo.");
             if (data.Length == 0 || cache.Length == 0) return Fail("Escolha as pastas dos saves e do cache.");
             if (Inside(data, dir) || Inside(cache, dir)) return Fail("Os saves e o cache não podem ficar dentro da pasta do jogo: o launcher não escreve nada nela.");
             if (!File.Exists(Path.Combine(Environment.SystemDirectory, "vcruntime140_1.dll")))
                 return Fail("Falta o Visual C++ Redistributable (x64) da Microsoft. Instale-o pelo site da Microsoft e tente de novo.");
-            if (Process.GetProcessesByName("larp").Length > 0) return Fail("O jogo já está aberto.");
+            if (GameOpen()) return Fail("O jogo já está aberto.");
             return true;
         }
+
+        static bool GameOpen() { return Process.GetProcessesByName("larp").Length > 0 || Process.GetProcessesByName("clancy").Length > 0; }
 
         static bool Inside(string path, string folder)
         {
@@ -294,7 +347,7 @@ namespace Kakuna
             {
                 string logs = Path.Combine(home, "logs");
                 Directory.CreateDirectory(logs);
-                log = Path.Combine(logs, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-jogo.log");
+                log = Path.Combine(logs, DateTime.Now.ToString("yyyyMMdd-HHmmss") + (Clancy() ? "-clancy.log" : "-jogo.log"));
             }
 
             var info = new ProcessStartInfo
@@ -312,6 +365,7 @@ namespace Kakuna
             {
                 string k = (string)kv.Key;
                 if (k.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase) || k.StartsWith("VICTORY_", StringComparison.OrdinalIgnoreCase)
+                    || k.StartsWith("CLANCY_", StringComparison.OrdinalIgnoreCase)
                     || k.Equals("RUST_LOG", StringComparison.OrdinalIgnoreCase)) names.Add(k);
             }
             foreach (var k in names) info.EnvironmentVariables.Remove(k);
@@ -320,7 +374,7 @@ namespace Kakuna
             if (log != null)
             {
                 var header = new StringBuilder();
-                header.AppendLine("# launcher " + Installed() + " " + DateTime.Now.ToString("s"));
+                header.AppendLine("# launcher " + Installed() + " " + (Clancy() ? "Clancy seco" : "Kakuna Mix") + " " + DateTime.Now.ToString("s"));
                 foreach (var kv in settings) header.AppendLine("# env " + kv.Key + "=" + kv.Value);
                 File.WriteAllText(log, header.ToString(), Encoding.UTF8);
             }
@@ -328,15 +382,15 @@ namespace Kakuna
             try { running = Process.Start(info); }
             catch (Exception ex) { Fail("Não consegui iniciar: " + ex.Message); return; }
 
-            play.Enabled = update.Enabled = false;
-            SetStatus("Jogo iniciando... a primeira vez demora mais (shaders sendo feitos)." + (log != null ? "\nLog: " + log : ""));
+            play.Enabled = update.Enabled = recomp.Enabled = false;
+            SetStatus((Clancy() ? "Clancy seco" : "Kakuna Mix") + ": jogo iniciando... a primeira vez demora mais (shaders sendo feitos)." + (log != null ? "\nLog: " + log : ""));
             running.EnableRaisingEvents = true;
             running.Exited += delegate
             {
                 int code = 0; try { code = running.ExitCode; } catch { }
                 BeginInvoke((MethodInvoker)delegate
                 {
-                    play.Enabled = update.Enabled = true;
+                    play.Enabled = update.Enabled = recomp.Enabled = true;
                     SetStatus("O jogo fechou." + (code != 0 ? " (código " + code + ")" : "") + (log != null ? "\nLog: " + log : ""));
                 });
             };
@@ -411,7 +465,7 @@ namespace Kakuna
         {
             if (busy) return;
             if (running != null && !running.HasExited) { SetStatus("Feche o jogo antes de atualizar."); return; }
-            if (Process.GetProcessesByName("larp").Length > 0) { Fail("Feche o jogo antes de atualizar."); return; }
+            if (GameOpen()) { Fail("Feche o jogo antes de atualizar."); return; }
             busy = true;
             play.Enabled = update.Enabled = false;
             SetStatus("Procurando a versão mais recente no GitHub...");
@@ -427,7 +481,8 @@ namespace Kakuna
                 {
                     latestTag = tag; latestUrl = url;
                     ShowVersion(tag);
-                    bool complete = File.Exists(Recompiler()) && File.Exists(Path.Combine(home, "bin", "D3D12", "D3D12Core.dll"));
+                    bool complete = File.Exists(Path.Combine(home, "bin", "larp.exe")) && File.Exists(Path.Combine(home, "bin", "D3D12", "D3D12Core.dll"))
+                        && File.Exists(Path.Combine(home, "bin", "clancy", "clancy.exe"));
                     if (tag == Installed() && complete)
                     {
                         Done("Você já está na versão mais recente (" + tag + ").");
@@ -522,6 +577,8 @@ namespace Kakuna
             // The shader replacements are mirrored (old ones removed); the rest is copied over,
             // so launcher.ini, controls.ini, logs and anything else of the user's stay.
             s.AppendLine("robocopy \"%NEW%\\bin\\shader-replace\" \"%DEST%\\bin\\shader-replace\" /MIR /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul");
+            s.AppendLine("if errorlevel 8 goto fail");
+            s.AppendLine("if exist \"%NEW%\\bin\\clancy\\shader-replace\" robocopy \"%NEW%\\bin\\clancy\\shader-replace\" \"%DEST%\\bin\\clancy\\shader-replace\" /MIR /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul");
             s.AppendLine("if errorlevel 8 goto fail");
             s.AppendLine("robocopy \"%NEW%\" \"%DEST%\" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul");
             s.AppendLine("if errorlevel 8 goto fail");

@@ -13,6 +13,15 @@ A partir da versão 2.0 o Kakuna's Recomp é baseado no **[LarpCity](https://git
 gatilhos leves). É ajustado para placas de vídeo de **8 GB** com o perfil do **Xbox Series S**.
 Os créditos de cada parte estão em [CREDITS.md](CREDITS.md).
 
+Desde a versão 2.1 o launcher traz **dois recompiladores**, escolhidos em **Qual usar**:
+
+- **Kakuna Mix**: a fusão acima, com as opções do launcher e dois consertos do
+  [Clancy](https://github.com/ka1qux/clancy-larp) para a placa não parar quando o mundo carrega.
+- **Clancy seco**: o [Clancy](https://github.com/ka1qux/clancy-larp) (v1.8.6) como ele vem,
+  compilado sem nenhuma mudança a partir do código dele, sem os ajustes do Kakuna.
+
+Cada um guarda os seus saves e o seu cache em pastas próprias.
+
 > **Este repositório não contém arquivos, código ou recursos do jogo, e nunca vai conter.**
 > Você precisa da sua própria cópia do jogo. O projeto não tem ligação nem aprovação do
 > desenvolvedor ou da distribuidora do jogo.
@@ -58,7 +67,7 @@ Para jogar não precisa de internet; só para atualizar.
 1. Baixe o `KakunaRecomp.zip` da página de Releases e extraia numa pasta própria
    (ex.: `C:\Games\KakunaRecomp`). Não extraia dentro da pasta do jogo.
 2. Instale o Visual C++ Redistributable x64, se ainda não tiver.
-3. Abra o `KakunaLauncher.exe`.
+3. Abra o `KakunaLauncher.exe` e escolha o recompilador em **Qual usar** (Kakuna Mix ou Clancy seco).
 4. Em **Pasta do jogo**, escolha a pasta com a sua cópia do jogo. O executável costuma ser achado
    sozinho; se não, escolha-o em **Executável do jogo**.
 5. Clique em **Jogar**. A primeira vez demora mais: os shaders são traduzidos e guardados no cache.
@@ -80,6 +89,8 @@ direto com as configurações salvas: `KakunaLauncher.exe --jogar`.
 
 | Opção | O que faz |
 |---|---|
+| Qual usar | **Kakuna Mix** (`bin\larp.exe`) ou **Clancy seco** (`bin\clancy\clancy.exe`). As opções abaixo do perfil valem só para o Kakuna Mix |
+| Pasta dos saves / do cache | Uma de cada para cada recompilador (o launcher lembra as duas) |
 | Perfil do console | **Series S** para placas de 8 GB; **Series X** para 12 GB ou mais |
 | Corte de LOD | Objetos distantes com menos detalhe: mais fps (`LARP_LOD_SCALE=0.35`, `LARP_SMALL_CULL=2.5`, `LARP_VEHICLE_LOD_BIAS=0.5`) |
 | Gatilhos leves | Os gatilhos contam como apertados até o fim a 60% do curso (`LARP_TRIGGER_FULL=0.6`) |
