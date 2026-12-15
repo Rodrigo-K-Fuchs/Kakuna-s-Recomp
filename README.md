@@ -43,7 +43,7 @@ Medido num PC: Windows 11, Ryzen 7 7800X3D, 32 GB de RAM, **Radeon RX 6650 XT 8 
 
 | O quê | Precisa? | De onde |
 |---|---|---|
-| **Kakuna's Recomp** (`KakunaRecomp.zip`) | **Sim** | [Releases](https://github.com/Rodrigo-K-Fuchs/Kakuna-s-Recomp/releases/latest), em *Assets*. Já traz o recompilador (`bin\larp.exe`), o runtime D3D12 (Agility SDK) e as DLLs do FSR da AMD |
+| **Kakuna's Recomp** (`KakunaRecomp.zip`) | **Sim** | [Releases](https://github.com/Rodrigo-K-Fuchs/Kakuna-s-Recomp/releases/latest), em *Assets*. Já traz os dois recompiladores (`bin\larp.exe` e `bin\clancy\clancy.exe`), o runtime D3D12 (Agility SDK) e as DLLs do FSR da AMD |
 | **Microsoft Visual C++ Redistributable x64** | **Sim**, se ainda não tiver | https://aka.ms/vs/17/release/vc_redist.x64.exe |
 | Driver de vídeo atualizado | Recomendado | Site da AMD, NVIDIA ou Intel |
 | Os arquivos do jogo | **Sim** (a sua cópia) | Não se baixa: é a sua própria cópia |
@@ -64,16 +64,71 @@ Para jogar não precisa de internet; só para atualizar.
 
 ## Passo a passo
 
-1. Baixe o `KakunaRecomp.zip` da página de Releases e extraia numa pasta própria
-   (ex.: `C:\Games\KakunaRecomp`). Não extraia dentro da pasta do jogo.
-2. Instale o Visual C++ Redistributable x64, se ainda não tiver.
-3. Abra o `KakunaLauncher.exe` e escolha o recompilador em **Qual usar** (Kakuna Mix ou Clancy seco).
-4. Em **Pasta do jogo**, escolha a pasta com a sua cópia do jogo. O executável costuma ser achado
-   sozinho; se não, escolha-o em **Executável do jogo**.
-5. Clique em **Jogar**. A primeira vez demora mais: os shaders são traduzidos e guardados no cache.
+### 1. Baixar
 
-Dentro do jogo, **F10** abre o menu do recompilador (FSR, geração de quadros, teclado e mouse,
-FOV, qualidade de textura e mais) e **F9** mostra o painel de desempenho.
+1. Abra a página da **[última Release](https://github.com/Rodrigo-K-Fuchs/Kakuna-s-Recomp/releases/latest)**.
+2. Em **Assets**, clique em **`KakunaRecomp.zip`** (uns 100 MB). Não baixe os "Source code": são só o
+   código.
+3. Instale o **[Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe)**
+   (se o Windows disser que já está instalado, tudo certo).
+
+### 2. Extrair
+
+1. Clique com o botão direito no `KakunaRecomp.zip` > **Extrair tudo...**
+2. Extraia numa pasta própria, por exemplo `C:\Games\KakunaRecomp`.
+   - **Não** extraia dentro da pasta do jogo.
+   - Evite a área de trabalho, Downloads ou pastas do OneDrive; uma pasta em `C:\Games` é o ideal.
+3. A pasta fica assim:
+
+   ```
+   KakunaRecomp\
+     KakunaLauncher.exe   <- é este que você abre
+     bin\                 (os recompiladores; não mexa)
+     LEIA-ME.txt, LICENSE.txt, CREDITS.md, version.txt
+   ```
+
+4. Se quiser, crie um atalho: botão direito no `KakunaLauncher.exe` > **Mostrar mais opções** >
+   **Enviar para** > **Área de trabalho (criar atalho)**.
+
+### 3. Abrir o launcher
+
+Dê dois cliques no `KakunaLauncher.exe`. Como o programa não é assinado, na primeira vez o Windows
+pode mostrar **"O Windows protegeu o computador"**: clique em **Mais informações** > **Executar assim
+mesmo**. Isso só aparece uma vez.
+
+### 4. Configurar
+
+1. **Qual usar**: escolha o recompilador.
+   - **Kakuna Mix**: o recomendado para placas **AMD** (feito e testado numa RX 6650 XT de 8 GB).
+   - **Clancy seco**: o Clancy original, sem ajustes nossos. Boa opção para testar em placas
+     **NVIDIA** ou **Intel**, ou se o Kakuna Mix der problema no seu PC.
+2. **Pasta do jogo**: clique em **Procurar...** e escolha a pasta da sua cópia do jogo (a que tem o `.exe`
+   do jogo dentro).
+3. **Executável do jogo**: costuma ser preenchido sozinho. Se ficar vazio, clique em **Procurar...** e
+   escolha o `.exe` do jogo dentro daquela pasta.
+4. **Pastas dos saves e do cache**: pode deixar como estão (ficam em
+   `%LOCALAPPDATA%\KakunaRecomp`). Cada recompilador usa as suas.
+5. **Perfil do console**: **Series S** para placas de 8 GB; **Series X** só com 12 GB ou mais.
+6. Deixe **Gravar log** ligado: se algo der errado, o log é o que mostra o motivo.
+
+### 5. Jogar
+
+1. Clique em **Jogar**. O launcher salva as escolhas e abre o jogo.
+2. **A primeira vez demora** (alguns minutos, às vezes com a tela parada ou engasgos): os shaders
+   estão sendo traduzidos e guardados no cache. Não feche. Nas próximas vezes abre bem mais rápido.
+3. Dentro do jogo:
+   - **F10** abre o menu do recompilador (FSR, geração de quadros, teclado e mouse, FOV, qualidade
+     de textura e mais).
+   - **F9** mostra o painel de desempenho (fps).
+   - Controle de Xbox funciona direto; teclado e mouse se ligam no F10.
+4. Quando o jogo fechar, o launcher mostra **"O jogo fechou"** com o código de saída.
+
+### Se der problema
+
+- O log de cada partida fica na pasta **`logs`**, ao lado do `KakunaLauncher.exe`. Mande o arquivo
+  mais recente para quem estiver ajudando.
+- Veja a tabela de [Problemas comuns](#problemas-comuns) abaixo.
+- Tente o outro recompilador em **Qual usar**.
 
 ## Atualizar
 
