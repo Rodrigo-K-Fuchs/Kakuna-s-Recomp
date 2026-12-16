@@ -20,7 +20,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Kakuna's Recomp Launcher")]
-[assembly: System.Reflection.AssemblyVersion("2.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
 
 namespace Kakuna
 {
@@ -49,7 +49,7 @@ namespace Kakuna
         readonly Dictionary<string, string> ini = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         TextBox gameDir, gameExe, dataDir, cacheDir;
-        ComboBox recomp, console;
+        ComboBox recomp, console, graphics;
         // The saves and cache folders of each recompiler (0 Kakuna Mix, 1 Clancy); the boxes show the chosen one's.
         readonly string[] dataDirs = new string[2], cacheDirs = new string[2];
         int shown;
@@ -73,7 +73,7 @@ namespace Kakuna
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(660, 600);
+            ClientSize = new Size(660, 650);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 3, AutoSize = false };
@@ -110,13 +110,20 @@ namespace Kakuna
             console.SelectedIndex = Get("console", "series-s") == "series-x" ? 1 : 0;
             AddRow(layout, "Perfil do console", console);
 
+            graphics = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 380 };
+            graphics.Items.AddRange(new object[] { "Desempenho (mais fps; texturas e sombras um nível abaixo)", "Manual (fica o que você escolher no F10)" });
+            graphics.SelectedIndex = Get("graphics", "desempenho") == "manual" ? 1 : 0;
+            AddRow(layout, "Perfil gráfico", graphics);
+
             lodCut = Check(layout, "Corte de LOD (mais fps; objetos distantes com menos detalhe)", Get("lod_cut", "1") == "1");
             lightTriggers = Check(layout, "Gatilhos leves (contam como apertados até o fim a 60% do curso)", Get("light_triggers", "1") == "1");
             writeLog = Check(layout, "Gravar log (pasta logs, para enviar em caso de problema)", Get("log", "1") == "1");
             dred = Check(layout, "Diagnóstico de travamento da placa (DRED; custa um pouco de fps)", Get("dred", "0") == "1");
             var f10 = new Label
             {
-                Text = "FSR, geração de quadros, teclado e mouse, FOV e o resto ficam no menu F10, dentro do jogo.",
+                Text = "FSR, geração de quadros, teclado e mouse, FOV e o resto ficam no menu F10, dentro do jogo.\n" +
+                    "No perfil Desempenho o launcher regrava as opções gráficas dele a cada Jogar; para manter\n" +
+                    "o que você mudar no F10, escolha Manual.",
                 AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(0, 6, 0, 0)
             };
             AddRow(layout, "", f10);
@@ -161,7 +168,7 @@ namespace Kakuna
             shown = recomp.SelectedIndex;
             dataDir.Text = dataDirs[shown];
             cacheDir.Text = cacheDirs[shown];
-            lodCut.Enabled = lightTriggers.Enabled = dred.Enabled = !Clancy();
+            lodCut.Enabled = lightTriggers.Enabled = dred.Enabled = graphics.Enabled = !Clancy();
             if (say && !busy) SetStatus(File.Exists(Recompiler()) ? (Clancy() ? "Clancy seco: roda como o Clancy vem, sem os ajustes abaixo." : "Pronto.")
                 : "Não achei " + RecompilerName() + ". Clique em Atualizar para baixar a versão completa.");
         }
@@ -176,11 +183,20 @@ namespace Kakuna
         {
             string have = Installed();
             string text = "Versão instalada: " + (have.Length > 0 ? have : "nenhuma");
-            if (latest != null) text += latest == have ? "  (a mais recente)" : "   |   Nova no GitHub: " + latest;
+            if (latest != null) text += latest == have ? "  (a mais recente)" : Newer(latest) ? "   |   Nova no GitHub: " + latest : "  (mais nova que a do GitHub, " + latest + ")";
             versionLabel.Text = text;
         }
 
         void SetStatus(string s) { status.Text = s; }
+
+        // Whether a Release tag (vX.Y.Z) is newer than the installed version; a tag that does not read as a
+        // version counts as newer when it differs, as before.
+        bool Newer(string tag)
+        {
+            Version a, b;
+            if (Version.TryParse(tag.TrimStart('v', 'V'), out a) && Version.TryParse(Installed().TrimStart('v', 'V'), out b)) return a > b;
+            return tag != Installed();
+        }
 
         string Get(string key, string fallback) { string v; return ini.TryGetValue(key, out v) && v.Length > 0 ? v : fallback; }
 
@@ -203,6 +219,7 @@ namespace Kakuna
                 "data_dir=" + DataOf(0), "cache_dir=" + CacheOf(0),
                 "data_dir_clancy=" + DataOf(1), "cache_dir_clancy=" + CacheOf(1),
                 "console=" + (console.SelectedIndex == 1 ? "series-x" : "series-s"),
+                "graphics=" + (graphics.SelectedIndex == 1 ? "manual" : "desempenho"),
                 "lod_cut=" + B(lodCut), "light_triggers=" + B(lightTriggers), "log=" + B(writeLog), "dred=" + B(dred)
             };
             try { File.WriteAllLines(iniPath, lines.ToArray(), Encoding.UTF8); } catch { }
@@ -295,10 +312,99 @@ namespace Kakuna
             }
             if (lightTriggers.Checked) e["LARP_TRIGGER_FULL"] = "0.6";
             if (dred.Checked) e["LARP_D3D12_DRED"] = "1";
+            // Desempenho: a smaller cache of unused mip levels on the card (the default is 1/24 of its target, ~230 MB on 8 GB).
+            if (Performance()) e["LARP_KEPT_MIPS_MB"] = "128";
             e["LARP_GAME_DIR"] = gameDir.Text.Trim();
             e["LARP_DATA_DIR"] = dataDir.Text.Trim();
             e["LARP_CACHE_DIR"] = cacheDir.Text.Trim();
             return e;
+        }
+
+        bool Performance() { return !Clancy() && graphics.SelectedIndex == 0; }
+
+        // The Desempenho profile (fusion 1.4, RX 6650 XT 8 GB, December 2026). The card's own memory in use sat
+        // ~600 MB over the budget Windows gives it, and the frame rate falls with that; texture detail one level
+        // down is what larp's guide asks of 8 GB cards. The rest trims the sun shadows and effects that cost the
+        // most for what they show; global illumination, lighting, particles, the upscaler (FSR, as the game
+        // asks) and the frame-rate cap stay the game's. Grass is left alone: the LOD cut scales it already.
+        static readonly string[][] Profile = {
+            new[] { "picture", "texture_detail", "1 level down" },
+            new[] { "picture", "vignette", "off" },
+            new[] { "picture", "film_grain", "off" },
+            new[] { "picture", "lens_flares", "off" },
+            new[] { "untested", "directional_shadow_quality", "low" },
+            new[] { "untested", "shadow_soft_shadows", "medium" },
+            new[] { "untested", "shadow_particle_shadows", "off" },
+            new[] { "untested", "decal_quality", "medium" },
+            new[] { "untested", "deepsurface_quality", "medium" },
+            new[] { "untested", "mirror_quality", "medium" },
+            new[] { "untested", "people_texture_limit", "high" },
+            new[] { "untested", "people_props_texture_limit", "high" },
+            new[] { "untested", "volumetrics_quality", "low" },
+            new[] { "untested", "volumetrics_lighting_quality", "low" },
+            new[] { "untested", "water_quality", "low" },
+            new[] { "untested", "water_lighting_quality", "low" },
+            new[] { "untested", "water_reflection_res_x", "256" },
+            new[] { "untested", "water_reflection_res_y", "128" },
+            new[] { "untested", "water_reflection_ssr", "off" },
+            new[] { "untested", "water_simulation_quality", "low" },
+            new[] { "untested", "water_surface_wave_sim_quality", "low" },
+            new[] { "untested", "water_tessellation_quality", "low" },
+        };
+
+        // Writes the profile into the game's settings.ini under the saves folder (<saves>\<title id>\settings.ini),
+        // the file the F10 menu writes too. Only the profile's keys change; the rest of the file stays as it is.
+        static int ApplyProfile(string data)
+        {
+            var files = new List<string>();
+            foreach (var d in Directory.GetDirectories(data))
+                if (File.Exists(Path.Combine(d, "settings.ini"))) files.Add(Path.Combine(d, "settings.ini"));
+            if (files.Count == 0)
+            {
+                string title = Path.Combine(data, "7952987A");
+                Directory.CreateDirectory(title);
+                files.Add(Path.Combine(title, "settings.ini"));
+            }
+            foreach (var path in files)
+            {
+                byte[] raw = File.Exists(path) ? File.ReadAllBytes(path) : new byte[0];
+                bool bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
+                string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0));
+                string nl = text.Length == 0 || text.Contains("\r\n") ? "\r\n" : "\n";
+                var lines = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
+                if (lines.Count > 0 && lines[lines.Count - 1].Length == 0) lines.RemoveAt(lines.Count - 1);
+                foreach (var p in Profile) SetKey(lines, p[0], p[1], p[2]);
+                string written = string.Join(nl, lines.ToArray()) + nl;
+                if (written != text) File.WriteAllText(path, written, new UTF8Encoding(bom));
+            }
+            return files.Count;
+        }
+
+        static void SetKey(List<string> lines, string section, string key, string value)
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                string t = lines[i].Trim();
+                if (t.Length == 0 || t[0] == ';' || t[0] == '#' || t[0] == '[') continue;
+                int eq = t.IndexOf('=');
+                if (eq <= 0 || !string.Equals(t.Substring(0, eq).Trim(), key, StringComparison.OrdinalIgnoreCase)) continue;
+                string rest = t.Substring(eq + 1);
+                int sc = rest.IndexOf(';');
+                lines[i] = key + " = " + value + (sc >= 0 ? " " + rest.Substring(sc) : "");
+                return;
+            }
+            int head = lines.FindIndex(l => string.Equals(l.Trim(), "[" + section + "]", StringComparison.OrdinalIgnoreCase));
+            if (head < 0)
+            {
+                if (lines.Count > 0 && lines[lines.Count - 1].Trim().Length > 0) lines.Add("");
+                lines.Add("[" + section + "]");
+                lines.Add(key + " = " + value);
+                return;
+            }
+            int end = lines.FindIndex(head + 1, l => l.Trim().StartsWith("["));
+            if (end < 0) end = lines.Count;
+            while (end > head + 1 && lines[end - 1].Trim().Length == 0) end--;
+            lines.Insert(end, key + " = " + value);
         }
 
         bool Ready()
@@ -338,6 +444,12 @@ namespace Kakuna
             SaveIni();
             Directory.CreateDirectory(dataDir.Text.Trim());
             Directory.CreateDirectory(cacheDir.Text.Trim());
+            string profileNote = null;
+            if (Performance())
+            {
+                try { profileNote = "perfil Desempenho gravado em " + ApplyProfile(dataDir.Text.Trim()) + " settings.ini"; }
+                catch (Exception ex) { profileNote = "não consegui gravar o perfil Desempenho: " + ex.Message; }
+            }
 
             string exe = Recompiler();
             string args = "run \"" + gameExe.Text.Trim() + "\" --execute --console " + (console.SelectedIndex == 1 ? "series-x" : "series-s");
@@ -376,6 +488,7 @@ namespace Kakuna
                 var header = new StringBuilder();
                 header.AppendLine("# launcher " + Installed() + " " + (Clancy() ? "Clancy seco" : "Kakuna Mix") + " " + DateTime.Now.ToString("s"));
                 foreach (var kv in settings) header.AppendLine("# env " + kv.Key + "=" + kv.Value);
+                if (profileNote != null) header.AppendLine("# " + profileNote);
                 File.WriteAllText(log, header.ToString(), Encoding.UTF8);
             }
 
@@ -452,7 +565,7 @@ namespace Kakuna
                         if (!ok) return; // quiet at start: the button says why
                         latestTag = tag; latestUrl = url;
                         ShowVersion(tag);
-                        if (tag != Installed() && !busy) SetStatus("Tem uma versão nova (" + tag + "). Clique em Atualizar para baixá-la.");
+                        if (Newer(tag) && !busy) SetStatus("Tem uma versão nova (" + tag + "). Clique em Atualizar para baixá-la.");
                     });
                 }
                 catch { }
@@ -483,9 +596,10 @@ namespace Kakuna
                     ShowVersion(tag);
                     bool complete = File.Exists(Path.Combine(home, "bin", "larp.exe")) && File.Exists(Path.Combine(home, "bin", "D3D12", "D3D12Core.dll"))
                         && File.Exists(Path.Combine(home, "bin", "clancy", "clancy.exe"));
-                    if (tag == Installed() && complete)
+                    if (!Newer(tag) && complete)
                     {
-                        Done("Você já está na versão mais recente (" + tag + ").");
+                        Done(tag == Installed() ? "Você já está na versão mais recente (" + tag + ")."
+                            : "A versão instalada (" + Installed() + ") é mais nova que a do GitHub (" + tag + "); nada a baixar.");
                         return;
                     }
                     var ask = unattended ? DialogResult.Yes : MessageBox.Show(this, "Baixar e instalar a versão " + tag + "?\n\nO launcher fecha, copia os arquivos novos e abre de novo. "

@@ -7,16 +7,20 @@ deste repositório.
 
 **[Baixar o Kakuna's Recomp (última Release)](https://github.com/Rodrigo-K-Fuchs/Kakuna-s-Recomp/releases/latest)**
 
-A partir da versão 2.0 o Kakuna's Recomp é baseado no **[LarpCity](https://github.com/larpcity/larp)**
-(linha AMD, `release/amd-v1.3.1`), com correções de RDNA 2 e de memória trazidas do
+A partir da versão 2.0 o Kakuna's Recomp é baseado no **[LarpCity](https://github.com/larpcity/larp)**;
+desde a 2.2, na linha AMD da **v1.4** (`release/1.4.0-amd`), com correções de RDNA 2 e de memória trazidas do
 [larp-amd](https://github.com/iceboerg00/larp-amd) e os ajustes próprios do Kakuna (corte de LOD e
 gatilhos leves). É ajustado para placas de vídeo de **8 GB** com o perfil do **Xbox Series S**.
 Os créditos de cada parte estão em [CREDITS.md](CREDITS.md).
 
 Desde a versão 2.1 o launcher traz **dois recompiladores**, escolhidos em **Qual usar**:
 
-- **Kakuna Mix**: a fusão acima, com as opções do launcher e dois consertos do
-  [Clancy](https://github.com/ka1qux/clancy-larp) para a placa não parar quando o mundo carrega.
+- **Kakuna Mix**: a fusão acima, com as opções do launcher e consertos do
+  [Clancy](https://github.com/ka1qux/clancy-larp): a placa não para quando o mundo carrega, e o jogo não
+  trava mais na pausa de streaming quando a placa passa do orçamento de memória.
+  Desde a 2.2 o launcher tem o **Perfil gráfico**: **Desempenho** (padrão) grava no `settings.ini` do
+  jogo texturas um nível abaixo, sombras do sol baixas e efeitos de água e volumétricos baixos, para a
+  placa de 8 GB não passar do orçamento de memória; **Manual** deixa tudo como você escolher no F10.
 - **Clancy seco**: o [Clancy](https://github.com/ka1qux/clancy-larp) (v1.8.6) como ele vem,
   compilado sem nenhuma mudança a partir do código dele, sem os ajustes do Kakuna.
 
