@@ -49,7 +49,7 @@ namespace Kakuna
         readonly Dictionary<string, string> ini = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         TextBox gameDir, gameExe, dataDir, cacheDir;
-        ComboBox recomp, console, graphics;
+        ComboBox recomp, console, graphics, streaming;
         // The saves and cache folders of each recompiler (0 Kakuna Mix, 1 Clancy); the boxes show the chosen one's.
         readonly string[] dataDirs = new string[2], cacheDirs = new string[2];
         int shown;
@@ -73,7 +73,7 @@ namespace Kakuna
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(660, 650);
+            ClientSize = new Size(660, 680);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 3, AutoSize = false };
@@ -114,6 +114,12 @@ namespace Kakuna
             graphics.Items.AddRange(new object[] { "Desempenho (mais fps; texturas e sombras um nível abaixo)", "Manual (fica o que você escolher no F10)" });
             graphics.SelectedIndex = Get("graphics", "desempenho") == "manual" ? 1 : 0;
             AddRow(layout, "Perfil gráfico", graphics);
+
+            streaming = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 380 };
+            streaming.Items.AddRange(new object[] { "A do jogo (~4 GB: itens, roupas e interiores carregam)", "3 GB (meio-termo)", "Automática (2,4 GB: menos memória, faltam itens e animações)" });
+            string sb = Get("stream", "jogo");
+            streaming.SelectedIndex = sb == "auto" ? 2 : sb == "3000" ? 1 : 0;
+            AddRow(layout, "Memória de streaming", streaming);
 
             lodCut = Check(layout, "Corte de LOD (mais fps; objetos distantes com menos detalhe)", Get("lod_cut", "1") == "1");
             lightTriggers = Check(layout, "Gatilhos leves (contam como apertados até o fim a 60% do curso)", Get("light_triggers", "1") == "1");
@@ -168,7 +174,7 @@ namespace Kakuna
             shown = recomp.SelectedIndex;
             dataDir.Text = dataDirs[shown];
             cacheDir.Text = cacheDirs[shown];
-            lodCut.Enabled = lightTriggers.Enabled = dred.Enabled = graphics.Enabled = !Clancy();
+            lodCut.Enabled = lightTriggers.Enabled = dred.Enabled = graphics.Enabled = streaming.Enabled = !Clancy();
             if (say && !busy) SetStatus(File.Exists(Recompiler()) ? (Clancy() ? "Clancy seco: roda como o Clancy vem, sem os ajustes abaixo." : "Pronto.")
                 : "Não achei " + RecompilerName() + ". Clique em Atualizar para baixar a versão completa.");
         }
@@ -220,6 +226,7 @@ namespace Kakuna
                 "data_dir_clancy=" + DataOf(1), "cache_dir_clancy=" + CacheOf(1),
                 "console=" + (console.SelectedIndex == 1 ? "series-x" : "series-s"),
                 "graphics=" + (graphics.SelectedIndex == 1 ? "manual" : "desempenho"),
+                "stream=" + (streaming.SelectedIndex == 2 ? "auto" : streaming.SelectedIndex == 1 ? "3000" : "jogo"),
                 "lod_cut=" + B(lodCut), "light_triggers=" + B(lightTriggers), "log=" + B(writeLog), "dred=" + B(dred)
             };
             try { File.WriteAllLines(iniPath, lines.ToArray(), Encoding.UTF8); } catch { }
@@ -321,6 +328,17 @@ namespace Kakuna
         }
 
         bool Performance() { return !Clancy() && graphics.SelectedIndex == 0; }
+
+        // The title's stream pool budget (larp's --stream-budget, MB). On a card under 10 GB larp lowers the title's own
+        // (3977 MB as a Series S) to a third of the card's budget (2459 MB on 8 GB). There the pool sat full all the
+        // time and larp refused the title's loads 40 to 130 million times a minute, in 1.3.1 and 1.4 alike: the
+        // item wheel's pictures, masks, interiors' models and even animations never came, so Jason could stay
+        // stuck in a pose. 4000 is not below the title's own, so larp leaves the title's budget as it is.
+        string StreamBudget()
+        {
+            if (Clancy()) return null;
+            return streaming.SelectedIndex == 0 ? "4000" : streaming.SelectedIndex == 1 ? "3000" : null;
+        }
 
         // The Desempenho profile (fusion 1.4, RX 6650 XT 8 GB, December 2026). The card's own memory in use sat
         // ~600 MB over the budget Windows gives it, and the frame rate falls with that; texture detail one level
@@ -453,6 +471,8 @@ namespace Kakuna
 
             string exe = Recompiler();
             string args = "run \"" + gameExe.Text.Trim() + "\" --execute --console " + (console.SelectedIndex == 1 ? "series-x" : "series-s");
+            string budget = StreamBudget();
+            if (budget != null) args += " --stream-budget " + budget;
 
             string log = null;
             if (writeLog.Checked)
@@ -489,6 +509,7 @@ namespace Kakuna
                 header.AppendLine("# launcher " + Installed() + " " + (Clancy() ? "Clancy seco" : "Kakuna Mix") + " " + DateTime.Now.ToString("s"));
                 foreach (var kv in settings) header.AppendLine("# env " + kv.Key + "=" + kv.Value);
                 if (profileNote != null) header.AppendLine("# " + profileNote);
+                header.AppendLine("# args " + args);
                 File.WriteAllText(log, header.ToString(), Encoding.UTF8);
             }
 
