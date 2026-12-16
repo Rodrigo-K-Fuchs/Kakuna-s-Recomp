@@ -20,7 +20,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Kakuna's Recomp Launcher")]
-[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.1.0")]
 
 namespace Kakuna
 {
@@ -368,6 +368,12 @@ namespace Kakuna
             new[] { "untested", "water_simulation_quality", "low" },
             new[] { "untested", "water_surface_wave_sim_quality", "low" },
             new[] { "untested", "water_tessellation_quality", "low" },
+            // Ray tracing: the structures held ~570 MB of the card and the frame waited on the GPU 20-34 ms
+            // once the card's memory went over budget (December 2026 log); the ray-traced shadows of the sun
+            // and local lights and the structures' quality go to low, the moving and distant ones stay the game's.
+            new[] { "untested", "bvh_quality", "low" },
+            new[] { "untested", "rt_directional_shadows", "low" },
+            new[] { "untested", "rt_local_shadows", "low" },
         };
 
         // Writes the profile into the game's settings.ini under the saves folder (<saves>\<title id>\settings.ini),

@@ -19,7 +19,8 @@ Desde a versão 2.1 o launcher traz **dois recompiladores**, escolhidos em **Qua
   [Clancy](https://github.com/ka1qux/clancy-larp): a placa não para quando o mundo carrega, e o jogo não
   trava mais na pausa de streaming quando a placa passa do orçamento de memória.
   Desde a 2.2 o launcher tem o **Perfil gráfico**: **Desempenho** (padrão) grava no `settings.ini` do
-  jogo texturas um nível abaixo, sombras do sol baixas e efeitos de água e volumétricos baixos, para a
+  jogo texturas um nível abaixo, sombras do sol baixas, sombras de ray tracing e estruturas de ray tracing
+  baixas (desde a 2.2.1) e efeitos de água e volumétricos baixos, para a
   placa de 8 GB não passar do orçamento de memória; **Manual** deixa tudo como você escolher no F10.
   E a **Memória de streaming**: **A do jogo** (padrão, ~4 GB) deixa o jogo carregar o que pede. Com a
   **Automática** (2,4 GB numa placa de 8 GB) o recomp recusa milhões de cargas por minuto, e faltam
