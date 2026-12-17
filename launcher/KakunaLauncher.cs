@@ -20,7 +20,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Kakuna's Recomp Launcher")]
-[assembly: System.Reflection.AssemblyVersion("2.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.3.1.0")]
 
 namespace Kakuna
 {
@@ -53,7 +53,7 @@ namespace Kakuna
         // The saves and cache folders of each recompiler (0 Kakuna Mix, 1 Clancy); the boxes show the chosen one's.
         readonly string[] dataDirs = new string[2], cacheDirs = new string[2];
         int shown;
-        CheckBox lodCut, lightTriggers, writeLog, dred;
+        CheckBox lodCut, lightTriggers, writeLog, dred, fsr31, cardTimes;
         Label status, versionLabel;
         Button play, update;
         Process running;
@@ -73,7 +73,7 @@ namespace Kakuna
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(660, 680);
+            ClientSize = new Size(660, 740);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 3, AutoSize = false };
@@ -125,6 +125,8 @@ namespace Kakuna
             lightTriggers = Check(layout, "Gatilhos leves (contam como apertados até o fim a 60% do curso)", Get("light_triggers", "1") == "1");
             writeLog = Check(layout, "Gravar log (pasta logs, para enviar em caso de problema)", Get("log", "1") == "1");
             dred = Check(layout, "Diagnóstico de travamento da placa (DRED; custa um pouco de fps)", Get("dred", "0") == "1");
+            fsr31 = Check(layout, "FSR 3.1 em vez do FSR 4 (mais leve nas placas RX 5000, 6000 e 7000)", Get("fsr31", "0") == "1");
+            cardTimes = Check(layout, "Medir no log o tempo da placa por etapa (para análise de fps)", Get("card_times", "0") == "1");
             var f10 = new Label
             {
                 Text = "FSR, geração de quadros, teclado e mouse, FOV e o resto ficam no menu F10, dentro do jogo.\n" +
@@ -174,7 +176,7 @@ namespace Kakuna
             shown = recomp.SelectedIndex;
             dataDir.Text = dataDirs[shown];
             cacheDir.Text = cacheDirs[shown];
-            lodCut.Enabled = lightTriggers.Enabled = dred.Enabled = graphics.Enabled = streaming.Enabled = !Clancy();
+            lodCut.Enabled = lightTriggers.Enabled = dred.Enabled = fsr31.Enabled = cardTimes.Enabled = graphics.Enabled = streaming.Enabled = !Clancy();
             if (say && !busy) SetStatus(File.Exists(Recompiler()) ? (Clancy() ? "Clancy seco: roda como o Clancy vem, sem os ajustes abaixo." : "Pronto.")
                 : "Não achei " + RecompilerName() + ". Clique em Atualizar para baixar a versão completa.");
         }
@@ -227,7 +229,7 @@ namespace Kakuna
                 "console=" + (console.SelectedIndex == 1 ? "series-x" : "series-s"),
                 "graphics=" + (graphics.SelectedIndex == 1 ? "manual" : "desempenho"),
                 "stream=" + (streaming.SelectedIndex == 3 ? "cat2500" : streaming.SelectedIndex == 2 ? "auto" : streaming.SelectedIndex == 1 ? "3000" : "jogo"),
-                "lod_cut=" + B(lodCut), "light_triggers=" + B(lightTriggers), "log=" + B(writeLog), "dred=" + B(dred)
+                "lod_cut=" + B(lodCut), "light_triggers=" + B(lightTriggers), "log=" + B(writeLog), "dred=" + B(dred), "fsr31=" + B(fsr31), "card_times=" + B(cardTimes)
             };
             try { File.WriteAllLines(iniPath, lines.ToArray(), Encoding.UTF8); } catch { }
         }
@@ -319,6 +321,11 @@ namespace Kakuna
             }
             if (lightTriggers.Checked) e["LARP_TRIGGER_FULL"] = "0.6";
             if (dred.Checked) e["LARP_D3D12_DRED"] = "1";
+            // FSR 4 is made for RDNA 4: the runtime also runs it on the older cards (4.1.2 on an RX 6650 XT), where
+            // its network costs more of the card's time than FSR 3.1. Both are runtime-only: no pipeline is made again.
+            if (fsr31.Checked) e["LARP_FSR_VERSION"] = "3.1";
+            // The card's time summed by what ran and by render phase, beside the frame line (only worth it with the log).
+            if (cardTimes.Checked && writeLog.Checked) e["LARP_CARD_TIMES"] = "1";
             // Desempenho: a smaller cache of unused mip levels on the card (the default is 1/24 of its target, ~230 MB on 8 GB).
             if (Performance()) e["LARP_KEPT_MIPS_MB"] = "128";
             // "2,5 GB só nas categorias": the stream budget lowers the title's category budgets only, and its
