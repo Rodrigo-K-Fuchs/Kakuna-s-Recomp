@@ -22,13 +22,15 @@ Desde a versão 2.1 o launcher traz **dois recompiladores**, escolhidos em **Qua
   jogo texturas um nível abaixo, sombras do sol baixas, sombras de ray tracing e estruturas de ray tracing
   baixas (desde a 2.2.1) e efeitos de água e volumétricos baixos, para a
   placa de 8 GB não passar do orçamento de memória; **Manual** deixa tudo como você escolher no F10.
-  E a **Memória de streaming**: **A do jogo** (padrão, ~4 GB) deixa o jogo carregar o que pede. Com a
-  **Automática** (2,4 GB numa placa de 8 GB) o recomp recusa milhões de cargas por minuto, e faltam
-  ícones da roda de itens, máscaras, objetos de interiores e até animações (o personagem pode travar
-  numa pose). Desde a 2.3 há **2,5 GB só nas categorias**: o recomp baixa só os orçamentos das
-  categorias de textura e geometria (o que diz ao jogo o que afinar) e mantém o total do jogo, então o
-  jogo usa menos memória sem que essas cargas sejam recusadas (`LARP_STREAM_CATEGORIES_ONLY`, ideia do
-  fork do jaxe pelo vodka-rdna e pelo VIctory Bogdy).
+  E a **Memória de streaming**: desde a 2.3 o padrão é **2,5 GB só nas categorias**. O recomp baixa só
+  os orçamentos das categorias de textura e geometria (o que diz ao jogo o que afinar) e mantém o total
+  do jogo, então o jogo usa menos memória de vídeo sem que as cargas dele sejam recusadas
+  (`LARP_STREAM_CATEGORIES_ONLY`, ideia do fork do jaxe pelo vodka-rdna e pelo VIctory Bogdy).
+  **A do jogo** (~4 GB) deixa o jogo carregar tudo o que pede. Com a **Automática** (2,4 GB numa placa
+  de 8 GB) o recomp recusa milhões de cargas por minuto, e faltam ícones da roda de itens, máscaras,
+  objetos de interiores e até animações (o personagem pode travar numa pose).
+  Desde a 2.3.1 o launcher usa o **FSR 3.1** no lugar do FSR 4: o FSR 4 é feito para as Radeon RX 9000,
+  e nas placas mais antigas ele também roda, mas custa muito mais tempo da placa.
 - **Clancy seco**: o [Clancy](https://github.com/ka1qux/clancy-larp) (v1.8.6) como ele vem,
   compilado sem nenhuma mudança a partir do código dele, sem os ajustes do Kakuna.
 
@@ -43,13 +45,18 @@ Cada um guarda os seus saves e o seu cache em pastas próprias.
 ## Desempenho
 
 Medido num PC: Windows 11, Ryzen 7 7800X3D, 32 GB de RAM, **Radeon RX 6650 XT 8 GB**, perfil
-**Series S**, corte de LOD ligado, streaming automático.
+**Series S**, com as opções padrão do launcher 2.3.1 (perfil Desempenho, corte de LOD, 2,5 GB só nas
+categorias, FSR 3.1). O jogo renderiza em 960x544 e o FSR leva a 1080p.
 
-- **~30 fps** (o limite do jogo) andando pela cidade, na primeira hora e meia de jogo.
-- Em sessões muito longas a memória de vídeo pode passar do orçamento do Windows e o fps cair
-  para ~20. A versão 2.0 traz a correção do LarpCity para isso (o bloco de memória dos alvos de
-  renderização fica com prioridade alta e o Windows não o tira mais da placa); ainda em teste.
-- Feche navegadores e outros programas que usam a placa de vídeo enquanto joga.
+| Versão (mesmo PC, mundo aberto) | fps médio | fps mínimo |
+|---|---|---|
+| 2.3.0 (FSR 4, outros programas abertos) | 22,8 | 16,5 |
+| **2.3.1** (FSR 3.1) | **28,9** | **23,7** |
+
+- O jogo se limita a **30 fps**; na 2.3.1 ele fica nesse limite boa parte do tempo.
+- O fps cai quando a memória de vídeo em uso passa do orçamento que o Windows dá ao jogo (~5,5 GB numa
+  placa de 8 GB). **Feche antes de jogar** o que usa a placa: navegadores, Discord, a interface do
+  Steam, o Instant Replay e o overlay da AMD. Só eles chegam a ocupar perto de 1 GB.
 
 ## O que baixar
 
@@ -159,14 +166,18 @@ direto com as configurações salvas: `KakunaLauncher.exe --jogar`.
 | Qual usar | **Kakuna Mix** (`bin\larp.exe`) ou **Clancy seco** (`bin\clancy\clancy.exe`). As opções abaixo do perfil valem só para o Kakuna Mix |
 | Pasta dos saves / do cache | Uma de cada para cada recompilador (o launcher lembra as duas) |
 | Perfil do console | **Series S** para placas de 8 GB; **Series X** para 12 GB ou mais |
+| Perfil gráfico | **Desempenho** (padrão) grava no `settings.ini` do jogo as opções gráficas mais leves a cada Jogar; **Manual** deixa o que você escolher no F10 |
+| Memória de streaming | **2,5 GB só nas categorias** (padrão), **A do jogo** (~4 GB), **3 GB** ou **Automática** (veja acima) |
 | Corte de LOD | Objetos distantes com menos detalhe: mais fps (`LARP_LOD_SCALE=0.35`, `LARP_SMALL_CULL=2.5`, `LARP_VEHICLE_LOD_BIAS=0.5`) |
 | Gatilhos leves | Os gatilhos contam como apertados até o fim a 60% do curso (`LARP_TRIGGER_FULL=0.6`) |
 | Gravar log | Grava a saída do recompilador na pasta `logs`, para enviar em caso de problema |
 | Diagnóstico de travamento da placa | Liga o DRED (`LARP_D3D12_DRED=1`): o log diz onde a placa parou se ela travar. Custa um pouco de fps |
+| FSR 3.1 em vez do FSR 4 | Ligado por padrão (`LARP_FSR_VERSION=3.1`). Desligue só numa Radeon RX 9000, onde o FSR 4 é o nativo |
+| Medir no log o tempo da placa por etapa | Para análise de fps: o log diz quantos ms cada etapa do quadro gasta na placa (`LARP_CARD_TIMES=1`) |
 
-Não abaixe o orçamento de streaming (`--stream-budget`) abaixo do automático: o jogo fica sem
-memória para carregar o mundo e pode parar (`0x80000003` em `+0x2279daa`). Para economizar
-memória de vídeo, baixe a qualidade de textura no F10.
+Não use a memória de streaming **Automática** numa placa de 8 GB: ela recusa as cargas do jogo (itens,
+máscaras, interiores). Se o jogo parar com `0x80000003` em `+0x2279daa`, falta memória de streaming:
+use **A do jogo**. Para economizar memória de vídeo, baixe a qualidade de textura no F10.
 
 ## Problemas comuns
 

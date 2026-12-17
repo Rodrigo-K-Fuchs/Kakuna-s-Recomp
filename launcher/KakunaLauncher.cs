@@ -117,7 +117,7 @@ namespace Kakuna
 
             streaming = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 380 };
             streaming.Items.AddRange(new object[] { "A do jogo (~4 GB: itens, roupas e interiores carregam)", "3 GB (meio-termo)", "Automática (2,4 GB: menos memória, faltam itens e animações)", "2,5 GB só nas categorias (menos memória, itens carregam)" });
-            string sb = Get("stream", "jogo");
+            string sb = Get("stream", "cat2500");
             streaming.SelectedIndex = sb == "cat2500" ? 3 : sb == "auto" ? 2 : sb == "3000" ? 1 : 0;
             AddRow(layout, "Memória de streaming", streaming);
 
@@ -125,7 +125,7 @@ namespace Kakuna
             lightTriggers = Check(layout, "Gatilhos leves (contam como apertados até o fim a 60% do curso)", Get("light_triggers", "1") == "1");
             writeLog = Check(layout, "Gravar log (pasta logs, para enviar em caso de problema)", Get("log", "1") == "1");
             dred = Check(layout, "Diagnóstico de travamento da placa (DRED; custa um pouco de fps)", Get("dred", "0") == "1");
-            fsr31 = Check(layout, "FSR 3.1 em vez do FSR 4 (mais leve nas placas RX 5000, 6000 e 7000)", Get("fsr31", "0") == "1");
+            fsr31 = Check(layout, "FSR 3.1 em vez do FSR 4 (mais leve nas placas RX 5000, 6000 e 7000)", Get("fsr31", "1") == "1");
             cardTimes = Check(layout, "Medir no log o tempo da placa por etapa (para análise de fps)", Get("card_times", "0") == "1");
             var f10 = new Label
             {
