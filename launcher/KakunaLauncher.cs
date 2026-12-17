@@ -20,7 +20,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Kakuna's Recomp Launcher")]
-[assembly: System.Reflection.AssemblyVersion("2.3.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.3.2.0")]
 
 namespace Kakuna
 {
@@ -53,7 +53,7 @@ namespace Kakuna
         // The saves and cache folders of each recompiler (0 Kakuna Mix, 1 Clancy); the boxes show the chosen one's.
         readonly string[] dataDirs = new string[2], cacheDirs = new string[2];
         int shown;
-        CheckBox lodCut, lightTriggers, writeLog, dred, fsr31, cardTimes;
+        CheckBox lodCut, lightTriggers, writeLog, dred, fsr31, cardTimes, lightLighting;
         Label status, versionLabel;
         Button play, update;
         Process running;
@@ -73,7 +73,7 @@ namespace Kakuna
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(660, 740);
+            ClientSize = new Size(660, 770);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 3, AutoSize = false };
@@ -121,6 +121,7 @@ namespace Kakuna
             streaming.SelectedIndex = sb == "cat2500" ? 3 : sb == "auto" ? 2 : sb == "3000" ? 1 : 0;
             AddRow(layout, "Memória de streaming", streaming);
 
+            lightLighting = Check(layout, "Iluminação leve no perfil Desempenho (mais fps nas cenas pesadas)", Get("light_lighting", "0") == "1");
             lodCut = Check(layout, "Corte de LOD (mais fps; objetos distantes com menos detalhe)", Get("lod_cut", "1") == "1");
             lightTriggers = Check(layout, "Gatilhos leves (contam como apertados até o fim a 60% do curso)", Get("light_triggers", "1") == "1");
             writeLog = Check(layout, "Gravar log (pasta logs, para enviar em caso de problema)", Get("log", "1") == "1");
@@ -176,7 +177,7 @@ namespace Kakuna
             shown = recomp.SelectedIndex;
             dataDir.Text = dataDirs[shown];
             cacheDir.Text = cacheDirs[shown];
-            lodCut.Enabled = lightTriggers.Enabled = dred.Enabled = fsr31.Enabled = cardTimes.Enabled = graphics.Enabled = streaming.Enabled = !Clancy();
+            lodCut.Enabled = lightTriggers.Enabled = dred.Enabled = fsr31.Enabled = lightLighting.Enabled = cardTimes.Enabled = graphics.Enabled = streaming.Enabled = !Clancy();
             if (say && !busy) SetStatus(File.Exists(Recompiler()) ? (Clancy() ? "Clancy seco: roda como o Clancy vem, sem os ajustes abaixo." : "Pronto.")
                 : "Não achei " + RecompilerName() + ". Clique em Atualizar para baixar a versão completa.");
         }
@@ -229,7 +230,7 @@ namespace Kakuna
                 "console=" + (console.SelectedIndex == 1 ? "series-x" : "series-s"),
                 "graphics=" + (graphics.SelectedIndex == 1 ? "manual" : "desempenho"),
                 "stream=" + (streaming.SelectedIndex == 3 ? "cat2500" : streaming.SelectedIndex == 2 ? "auto" : streaming.SelectedIndex == 1 ? "3000" : "jogo"),
-                "lod_cut=" + B(lodCut), "light_triggers=" + B(lightTriggers), "log=" + B(writeLog), "dred=" + B(dred), "fsr31=" + B(fsr31), "card_times=" + B(cardTimes)
+                "lod_cut=" + B(lodCut), "light_triggers=" + B(lightTriggers), "log=" + B(writeLog), "dred=" + B(dred), "fsr31=" + B(fsr31), "card_times=" + B(cardTimes), "light_lighting=" + B(lightLighting)
             };
             try { File.WriteAllLines(iniPath, lines.ToArray(), Encoding.UTF8); } catch { }
         }
@@ -393,9 +394,24 @@ namespace Kakuna
             new[] { "untested", "rt_local_shadows", "low" },
         };
 
+        // "Iluminação leve" (phase 2 of the fps study, RX 6650 XT, 17 December 2026). LARP_CARD_TIMES put the game's
+        // lighting phase at 10.6 ms a frame where the game held 30 fps and 18.1 ms where it fell under 28: half of
+        // what the heavy scenes add, and the ray-traced shadows run inside it (their own phases never show). These
+        // are what the lighting phase draws with: its quality, global illumination, the moving objects' ray-traced
+        // shadows, the screen-space samples, subsurface scattering and soft shadows. Off, each goes back to what
+        // the Desempenho profile leaves it (the game's own, soft shadows medium). { section, key, on, off }.
+        static readonly string[][] LightLighting = {
+            new[] { "untested", "lighting_quality", "low", "default" },
+            new[] { "untested", "global_illumination_quality", "low", "default" },
+            new[] { "untested", "rt_dynamic_shadows", "off", "default" },
+            new[] { "untested", "ssro_sample_count", "1", "default" },
+            new[] { "untested", "subsurface_scatter_quality", "low", "default" },
+            new[] { "untested", "shadow_soft_shadows", "low", "medium" },
+        };
+
         // Writes the profile into the game's settings.ini under the saves folder (<saves>\<title id>\settings.ini),
         // the file the F10 menu writes too. Only the profile's keys change; the rest of the file stays as it is.
-        static int ApplyProfile(string data)
+        static int ApplyProfile(string data, bool light)
         {
             var files = new List<string>();
             foreach (var d in Directory.GetDirectories(data))
@@ -415,6 +431,7 @@ namespace Kakuna
                 var lines = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
                 if (lines.Count > 0 && lines[lines.Count - 1].Length == 0) lines.RemoveAt(lines.Count - 1);
                 foreach (var p in Profile) SetKey(lines, p[0], p[1], p[2]);
+                foreach (var p in LightLighting) SetKey(lines, p[0], p[1], light ? p[2] : p[3]);
                 string written = string.Join(nl, lines.ToArray()) + nl;
                 if (written != text) File.WriteAllText(path, written, new UTF8Encoding(bom));
             }
@@ -488,7 +505,7 @@ namespace Kakuna
             string profileNote = null;
             if (Performance())
             {
-                try { profileNote = "perfil Desempenho gravado em " + ApplyProfile(dataDir.Text.Trim()) + " settings.ini"; }
+                try { profileNote = "perfil Desempenho" + (lightLighting.Checked ? " com iluminação leve" : "") + " gravado em " + ApplyProfile(dataDir.Text.Trim(), lightLighting.Checked) + " settings.ini"; }
                 catch (Exception ex) { profileNote = "não consegui gravar o perfil Desempenho: " + ex.Message; }
             }
 
