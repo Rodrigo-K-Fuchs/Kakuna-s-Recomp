@@ -98,6 +98,9 @@ const RUNTIME_ONLY: &[&str] = &[
     // ceiling. A texture is made with the same description at any ceiling,
     // so no pipeline's description or translation follows from it.
     "LARP_KEPT_MIPS_MB",
+    // Whether a stream budget lowers the categories only (`pager`): what the
+    // title streams, never what a pipeline is described as.
+    "LARP_STREAM_CATEGORIES_ONLY",
     "LARP_FSR_VERSION",
     "LARP_STALL_S",
     "LARP_STACKS",

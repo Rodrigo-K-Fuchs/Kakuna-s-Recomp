@@ -20,7 +20,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Kakuna's Recomp Launcher")]
-[assembly: System.Reflection.AssemblyVersion("2.2.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.3.0.0")]
 
 namespace Kakuna
 {
@@ -116,9 +116,9 @@ namespace Kakuna
             AddRow(layout, "Perfil gráfico", graphics);
 
             streaming = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 380 };
-            streaming.Items.AddRange(new object[] { "A do jogo (~4 GB: itens, roupas e interiores carregam)", "3 GB (meio-termo)", "Automática (2,4 GB: menos memória, faltam itens e animações)" });
+            streaming.Items.AddRange(new object[] { "A do jogo (~4 GB: itens, roupas e interiores carregam)", "3 GB (meio-termo)", "Automática (2,4 GB: menos memória, faltam itens e animações)", "2,5 GB só nas categorias (menos memória, itens carregam)" });
             string sb = Get("stream", "jogo");
-            streaming.SelectedIndex = sb == "auto" ? 2 : sb == "3000" ? 1 : 0;
+            streaming.SelectedIndex = sb == "cat2500" ? 3 : sb == "auto" ? 2 : sb == "3000" ? 1 : 0;
             AddRow(layout, "Memória de streaming", streaming);
 
             lodCut = Check(layout, "Corte de LOD (mais fps; objetos distantes com menos detalhe)", Get("lod_cut", "1") == "1");
@@ -226,7 +226,7 @@ namespace Kakuna
                 "data_dir_clancy=" + DataOf(1), "cache_dir_clancy=" + CacheOf(1),
                 "console=" + (console.SelectedIndex == 1 ? "series-x" : "series-s"),
                 "graphics=" + (graphics.SelectedIndex == 1 ? "manual" : "desempenho"),
-                "stream=" + (streaming.SelectedIndex == 2 ? "auto" : streaming.SelectedIndex == 1 ? "3000" : "jogo"),
+                "stream=" + (streaming.SelectedIndex == 3 ? "cat2500" : streaming.SelectedIndex == 2 ? "auto" : streaming.SelectedIndex == 1 ? "3000" : "jogo"),
                 "lod_cut=" + B(lodCut), "light_triggers=" + B(lightTriggers), "log=" + B(writeLog), "dred=" + B(dred)
             };
             try { File.WriteAllLines(iniPath, lines.ToArray(), Encoding.UTF8); } catch { }
@@ -321,6 +321,9 @@ namespace Kakuna
             if (dred.Checked) e["LARP_D3D12_DRED"] = "1";
             // Desempenho: a smaller cache of unused mip levels on the card (the default is 1/24 of its target, ~230 MB on 8 GB).
             if (Performance()) e["LARP_KEPT_MIPS_MB"] = "128";
+            // "2,5 GB só nas categorias": the stream budget lowers the title's category budgets only, and its
+            // total pool stays its own, so the loads no category can thin (item wheel, masks, interiors) still come.
+            if (streaming.SelectedIndex == 3) e["LARP_STREAM_CATEGORIES_ONLY"] = "1";
             e["LARP_GAME_DIR"] = gameDir.Text.Trim();
             e["LARP_DATA_DIR"] = dataDir.Text.Trim();
             e["LARP_CACHE_DIR"] = cacheDir.Text.Trim();
@@ -334,10 +337,17 @@ namespace Kakuna
         // time and larp refused the title's loads 40 to 130 million times a minute, in 1.3.1 and 1.4 alike: the
         // item wheel's pictures, masks, interiors' models and even animations never came, so Jason could stay
         // stuck in a pose. 4000 is not below the title's own, so larp leaves the title's budget as it is.
+        // 2500 with LARP_STREAM_CATEGORIES_ONLY lowers the categories alone (the pool stays 3977 MB).
         string StreamBudget()
         {
             if (Clancy()) return null;
-            return streaming.SelectedIndex == 0 ? "4000" : streaming.SelectedIndex == 1 ? "3000" : null;
+            switch (streaming.SelectedIndex)
+            {
+                case 0: return "4000";
+                case 1: return "3000";
+                case 3: return "2500";
+                default: return null;
+            }
         }
 
         // The Desempenho profile (fusion 1.4, RX 6650 XT 8 GB, December 2026). The card's own memory in use sat

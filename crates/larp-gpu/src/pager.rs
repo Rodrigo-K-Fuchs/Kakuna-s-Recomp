@@ -342,6 +342,25 @@ fn budget_from(from: u8) -> &'static str {
     }
 }
 
+/// `LARP_STREAM_CATEGORIES_ONLY=1`: the target (asked for, or automatic)
+/// lowers the category budgets only, and the title's total pool budget
+/// stays its own. Off by default.
+///
+/// The pool's budget also admits loads that no category fit can thin, among
+/// them what finishing a map, the phone or the item wheel needs. Lowered to
+/// the target, those loads are refused and retried without end (tens of
+/// millions of refusals a minute on an RX 6650 XT 8 GB at 2459 and 3000 MB:
+/// empty item-wheel icons, a mask that never goes on, interiors that never
+/// load). The categories are what tells the title's fit what to thin, so
+/// lowering them alone still makes it stream less. The total pool is the
+/// layer's host-side admission, not a limit on the card's memory, which its
+/// own budget (cardmem) still holds. From jaxe's fork, by way of
+/// VGLALALA/vodka-rdna (`lower_categories`) and VIctory Bogdy V2.5.
+fn categories_only() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| larp_core::switch::on("LARP_STREAM_CATEGORIES_ONLY"))
+}
+
 /// Only lower a nonempty pool when a smaller, nonzero budget was selected.
 fn lower_pool_budget(own: u64, asked: u64) -> Option<u64> {
     (asked != 0 && asked < own).then_some(asked)
@@ -420,12 +439,25 @@ fn lower_budget() {
             at.write_volatile(c[1]);
         }
     }
+    let mb = |i: usize| categories.iter().map(|c| format!("{:.1}", c[i] as f64 / 1048576.0)).collect::<Vec<_>>().join(", ");
+    if categories_only() {
+        // The pool is the title's: OWN, LOWERED and BUDGET_FROM stay unset,
+        // so the refusal line, the pause ceiling and loans read it as such.
+        tracing::info!(
+            "streamed memory: the title's pool budget stays {} MB (LARP_STREAM_CATEGORIES_ONLY); its category budgets lowered for a target of {} MB ({}) from {} MB to {} MB ({protected} of 32 MiB or less kept)",
+            own >> 20,
+            asked >> 20,
+            source,
+            mb(0),
+            mb(1)
+        );
+        return;
+    }
     // SAFETY: the title's pool budget, as above.
     unsafe { (t.budget as *mut u64).write_volatile(asked) };
     OWN.store(own, Relaxed);
     LOWERED.store(asked, Relaxed);
     BUDGET_FROM.store(from, Relaxed);
-    let mb = |i: usize| categories.iter().map(|c| format!("{:.1}", c[i] as f64 / 1048576.0)).collect::<Vec<_>>().join(", ");
     tracing::info!(
         "streamed memory: the title's pool budget lowered from {} MB to {} MB ({}), its category budgets from {} MB to {} MB ({protected} of 32 MiB or less kept)",
         own >> 20,
