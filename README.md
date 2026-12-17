@@ -25,7 +25,10 @@ Desde a versão 2.1 o launcher traz **dois recompiladores**, escolhidos em **Qua
   E a **Memória de streaming**: **A do jogo** (padrão, ~4 GB) deixa o jogo carregar o que pede. Com a
   **Automática** (2,4 GB numa placa de 8 GB) o recomp recusa milhões de cargas por minuto, e faltam
   ícones da roda de itens, máscaras, objetos de interiores e até animações (o personagem pode travar
-  numa pose).
+  numa pose). Desde a 2.3 há **2,5 GB só nas categorias**: o recomp baixa só os orçamentos das
+  categorias de textura e geometria (o que diz ao jogo o que afinar) e mantém o total do jogo, então o
+  jogo usa menos memória sem que essas cargas sejam recusadas (`LARP_STREAM_CATEGORIES_ONLY`, ideia do
+  fork do jaxe pelo vodka-rdna e pelo VIctory Bogdy).
 - **Clancy seco**: o [Clancy](https://github.com/ka1qux/clancy-larp) (v1.8.6) como ele vem,
   compilado sem nenhuma mudança a partir do código dele, sem os ajustes do Kakuna.
 
