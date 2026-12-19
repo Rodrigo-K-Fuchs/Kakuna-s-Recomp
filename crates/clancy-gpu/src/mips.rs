@@ -1922,10 +1922,18 @@ impl Store {
         dropped
     }
 
-    /// The least recently kept texture leaves the store (counted): its
-    /// bytes, none with nothing kept.
+    /// Only unused entries are in kept. Prefer a larger one near the head
+    /// under the Mix policy, bounded both by lookahead and recency.
     fn drop_oldest(&mut self, frame: u64) -> Option<u64> {
-        let (_, name) = self.kept.pop_first()?;
+        static MIX: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let name = if *MIX.get_or_init(|| clancy_core::switch::on("CLANCY_KAKUNA_MIPS")) {
+            let key = eviction_key(self.tick, self.kept.iter().map(|(&since, name)| {
+                (since, self.by_name.get(name).map_or(0, |stored| stored.bytes))
+            }))?;
+            self.kept.remove(&key)?
+        } else {
+            self.kept.pop_first()?.1
+        };
         self.drop_named(frame, name)
     }
 
@@ -1941,6 +1949,29 @@ impl Store {
         crate::cardmem::add(crate::cardmem::KEPT_DROPPED_BYTES, s.bytes);
         Some(s.bytes)
     }
+}
+
+// No new allocations under the mip lock. Keep the size bias local to a
+// short burst. Eventually even the smallest copy reaches the age bound.
+fn eviction_key(now: u64, entries: impl Iterator<Item = (u64, u64)>) -> Option<u64> {
+    let mut first = None;
+    for (key, bytes) in entries.take(8) {
+        first.get_or_insert(key);
+        if now.saturating_sub(key) >= 256 || bytes > 256 * 1024 {
+            return Some(key);
+        }
+    }
+    first
+}
+
+#[test]
+fn kakuna_mip_eviction_is_bounded_and_never_pins_small_copies() {
+    const SMALL: u64 = 256 * 1024;
+    assert_eq!(eviction_key(5, std::iter::empty()), None);
+    assert_eq!(eviction_key(5, [(1, SMALL), (2, SMALL + 1), (3, SMALL + 2)].into_iter()), Some(2));
+    assert_eq!(eviction_key(257, [(1, SMALL), (2, SMALL + 1)].into_iter()), Some(1));
+    assert_eq!(eviction_key(10, (1..=9).map(|n| (n, if n == 9 { SMALL + 1 } else { 1 }))), Some(1));
+    assert_eq!(eviction_key(10, [(8, 0), (9, 0)].into_iter()), Some(8));
 }
 
 /// An explicit launch limit takes precedence over the target-based ceiling,

@@ -51,7 +51,12 @@ const STALE: &str = "another build's, replaced at the next save";
 /// Variables of these names change nothing a blob's name follows from:
 /// runtime knobs, scripted input (a path that a test harness gives each
 /// run), logging and this switch itself.
-const RUNTIME_ONLY: [&str; 168] = [
+const RUNTIME_ONLY: [&str; 172] = [
+    // Mix scheduling, unused copies, D3D12MA block size and controller response.
+    "CLANCY_KAKUNA_SPARSE",
+    "CLANCY_KAKUNA_MIPS",
+    "CLANCY_KAKUNA_TRIGGERS",
+    "CLANCY_TEXHEAP_MB",
     "CLANCY_COPY_ENHANCED_BARRIER",
     "CLANCY_PHOTOS",
     "CLANCY_PHONE_PHOTOS",

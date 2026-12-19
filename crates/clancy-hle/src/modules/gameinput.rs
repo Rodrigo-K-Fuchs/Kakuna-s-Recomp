@@ -518,6 +518,24 @@ fn fallback(keys: &[KeyState]) -> PadState {
     }
 }
 
+// Apply the Mix response curve only to a fresh physical sample. Script
+// input, mouse emulation, keys and DualSense output effects stay independent.
+fn mix_triggers(mut pad: PadState, enabled: bool) -> PadState {
+    if enabled {
+        pad.left_trigger = (pad.left_trigger / 0.6).clamp(0.0, 1.0);
+        pad.right_trigger = (pad.right_trigger / 0.6).clamp(0.0, 1.0);
+    }
+    pad
+}
+
+#[test]
+fn kakuna_triggers_preserve_buttons_sticks_and_the_default_curve() {
+    let p = PadState { buttons: 2, left_trigger: 0.3, right_trigger: 0.8, left_x: -0.5, ..Default::default() };
+    assert_eq!(mix_triggers(p, false), p);
+    assert_eq!(mix_triggers(p, true), PadState { left_trigger: 0.5, right_trigger: 1.0, ..p });
+    assert_eq!(mix_triggers(PadState::default(), true), PadState::default());
+}
+
 /// A pad with the keyboard's stand-in state on top: its buttons added, and
 /// a trigger or stick the keys drive taking the keys' value while held.
 fn with_keys(pad: PadState, keys: &PadState) -> PadState {
@@ -1052,7 +1070,9 @@ impl Hub {
             let asked = Instant::now();
             let mut source = lock(&self.source);
             let wait = asked.elapsed();
-            let mut pads: [_; PADS] = std::array::from_fn(|slot| source.pad(slot));
+            static LIGHT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            let light = *LIGHT.get_or_init(|| clancy_core::switch::on("CLANCY_KAKUNA_TRIGGERS"));
+            let mut pads: [_; PADS] = std::array::from_fn(|slot| source.pad(slot).map(|pad| mix_triggers(pad, light)));
             // `CLANCY_TRAINER=1`: publish host pad buttons to Z-ROX's shared page and hold menu buttons while open.
             let all_buttons = pads.iter().flatten().fold(0u32, |b, p| b | p.buttons);
             let held_by_trainer = menu_share::exchange(all_buttons);

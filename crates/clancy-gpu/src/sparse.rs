@@ -66,7 +66,7 @@
 //! [`send`] and never taken under [`SPARSE`]; nothing is retired under it.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use windows::Win32::Graphics::Direct3D12::*;
@@ -179,8 +179,37 @@ fn registry() -> std::sync::MutexGuard<'static, Registry> {
     SPARSE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Whether [`send`] has work: set under [`SPARSE`]'s lock, read without it.
-static PENDING: AtomicBool = AtomicBool::new(false);
+// Only registry owners publish. Release pairs with the acquire in send.
+// Zero is urgent work, MAX is empty, anything else is the first possible
+// expiry. A stale idle entry can wake us early, but cannot delay a new map.
+static DUE_US: AtomicU64 = AtomicU64::new(u64::MAX);
+
+fn deadline(urgent: bool, first_idle: Option<u64>, defer: bool) -> u64 {
+    match (urgent, first_idle, defer) {
+        (true, _, _) | (false, Some(_), false) => 0,
+        (false, None, _) => u64::MAX,
+        (false, Some(at), true) => at.saturating_add(IDLE_US).min(u64::MAX - 1),
+    }
+}
+
+fn defer_idle() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| clancy_core::switch::on("CLANCY_KAKUNA_SPARSE"))
+}
+
+#[test]
+fn kakuna_sparse_deadline_preserves_urgent_work_and_earliest_expiry() {
+    assert_eq!(deadline(false, None, true), u64::MAX);
+    assert_eq!(deadline(false, Some(99), false), 0);
+    assert_eq!(deadline(false, Some(u64::MAX), true), u64::MAX - 1);
+    let due = AtomicU64::new(deadline(false, Some(42), true));
+    due.fetch_min(deadline(false, Some(99), true), Ordering::Release);
+    assert_eq!(due.load(Ordering::Acquire), 42 + IDLE_US);
+    due.store(deadline(true, Some(99), true), Ordering::Release);
+    due.fetch_min(deadline(false, Some(120), true), Ordering::Release);
+    assert_eq!(due.load(Ordering::Acquire), 0);
+    assert_eq!(deadline(true, None, false), 0);
+}
 
 /// The device's tiled resources tier, asked once (-1: not yet).
 static TIER: AtomicI32 = AtomicI32::new(-1);
@@ -404,7 +433,7 @@ impl Sparse {
             }
         }
         if !r.to_map.is_empty() {
-            PENDING.store(true, Ordering::Release);
+            DUE_US.store(0, Ordering::Release);
         }
         Some(Span { sparse: self.clone(), first, last })
     }
@@ -429,7 +458,7 @@ impl Drop for Sparse {
             } else {
                 entry.dead = true;
                 r.dead.push(self.id);
-                PENDING.store(true, Ordering::Release);
+                DUE_US.store(0, Ordering::Release);
                 None
             }
         };
@@ -468,8 +497,12 @@ fn release(r: &mut Registry, id: u64, first: u32, last: u32) {
         }
         if k.mapped {
             k.idle_at = Some(now);
+            // Only an empty queue gains a new first deadline. The lock
+            // serializes send and all insertions, including a pending map.
+            if idle.is_empty() {
+                DUE_US.fetch_min(deadline(false, Some(now), defer_idle()), Ordering::Release);
+            }
             idle.push_back((now, id, c));
-            PENDING.store(true, Ordering::Release);
         } else {
             entry.chunks.remove(&c);
             to_map.remove(&(id, c));
@@ -492,10 +525,14 @@ struct Op {
 /// [`IDLE_US`], and every mapped chunk of a buffer that ended, mapped to NULL, its piece going
 /// back once this submission has finished (and an ended buffer with it).
 pub(crate) fn send(host: &crate::host::Host) {
-    if !PENDING.load(Ordering::Acquire) {
+    let due = DUE_US.load(Ordering::Acquire);
+    if due == u64::MAX {
         return;
     }
     let now = crate::host::now_us();
+    if now < due {
+        return;
+    }
     let (mut maps, mut unmaps) = (Vec::new(), Vec::new());
     // Whether a chunk of the pieces' buffers is among those mapped (module comment), or among
     // the idle ones unmapped from a buffer still alive: the copy queue goes on writing that
@@ -529,7 +566,7 @@ pub(crate) fn send(host: &crate::host::Host) {
             MAPS[e.class as usize].fetch_add(1, Ordering::Relaxed);
         }
         while let Some(&(at, id, c)) = idle.front() {
-            if at + IDLE_US > now {
+            if at.saturating_add(IDLE_US) > now {
                 break;
             }
             idle.pop_front();
@@ -563,7 +600,8 @@ pub(crate) fn send(host: &crate::host::Host) {
             BUFFERS[class].fetch_sub(1, Ordering::Relaxed);
             ended.push(e.resource);
         }
-        PENDING.store(!to_map.is_empty() || !idle.is_empty() || !dead.is_empty(), Ordering::Release);
+        let urgent = !to_map.is_empty() || !dead.is_empty();
+        DUE_US.store(deadline(urgent, idle.front().map(|item| item.0), defer_idle()), Ordering::Release);
     }
     // The copy queue writes other chunks of the pieces' buffers while the graphics queue maps
     // or unmaps theirs. D3D12's debug layer calls a mapping of a resource while another queue
