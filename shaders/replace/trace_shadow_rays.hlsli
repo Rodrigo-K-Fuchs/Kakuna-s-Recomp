@@ -44,12 +44,12 @@ float4 table_cbv(uint e, uint row)
     return asfloat(b.Load4((placed ? (e << 4u) : 0u) + (row << 4u)));
 }
 // The bytes (0, 4, 8 or 12) by which the raw view at each host view heap slot begins before the
-// console's view (larp_shader::emit::SLOT_SHIFTS, t253 space1): added to every byte offset through a
+// console's view (clancy_shader::emit::SLOT_SHIFTS, t253 space1): added to every byte offset through a
 // view from the heap, except where the sum passes 2^32, as the translation does.
 ByteAddressBuffer view_shifts : register(t253, space1);
 uint shifted(uint slot, uint off) { uint s = view_shifts.Load<uint>(min(slot, 2097151u) * 4); uint b = off + s; return b < s ? off : b; }
 // Whether view heap slot `slot` (a light record's) shows a host ray-tracing structure: one of the title's
-// slots whose shift is the structure mark (larp_shader::emit::SHIFT_STRUCTURE), which the layer writes with
+// slots whose shift is the structure mark (clancy_shader::emit::SHIFT_STRUCTURE), which the layer writes with
 // the slot's structure view and only then. Any other slot is not traced (the ray misses): a texture, buffer
 // or null view read as a structure is undefined, and on AMD RDNA 2 the walk took its bytes as a node
 // address and page-faulted or hung the GPU at the world's first frames.
@@ -620,9 +620,9 @@ ShadowRaysHit shadow_rays_trace_at(RaytracingAccelerationStructure scene, float3
     {
         return h;
     }
-    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES> q;
     RayDesc ray = { origin, t0, direction, tmax };
-    q.TraceRayInline(scene, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, 0xD5u, ray);
+    q.TraceRayInline(scene, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_CULL_BACK_FACING_TRIANGLES, 0xD5u, ray);
     while (q.Proceed())
     {
         // The stop (above): a capped lane leaves with nothing committed.
@@ -650,11 +650,7 @@ ShadowRaysHit shadow_rays_trace_at(RaytracingAccelerationStructure scene, float3
             q.Abort();
         }
     }
-#ifndef LARP_COMMITTED_GUARD
     if (q.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
-#else /* LARP_COMMITTED_GUARD */
-    [branch] if (q.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
-#endif /* LARP_COMMITTED_GUARD */
     {
         h.hit = true;
         h.t = q.CommittedRayT();

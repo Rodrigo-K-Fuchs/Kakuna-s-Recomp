@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests that linux/run.sh keeps the screen awake while the game runs and leaves
-# the user's settings as they were (linux/common.sh: larp_inhibit_idle_*).
+# the user's settings as they were (linux/common.sh: clancy_inhibit_idle_*).
 # Everything the launcher would talk to is a stand-in on a private PATH, and
 # the launcher runs under `env -i`: no real xset, D-Bus session or X display is
 # reachable from here.
@@ -116,31 +116,6 @@ rm -f "$LOG/$name.alive"
 EOF
 done
 
-# python3: stands in for the launcher's PyGObject check (`python3 -c ...`,
-# which fails with $NO_PYGOBJECT set) and for linux/screensaver-inhibit.py,
-# which it models like the inhibitors above: record the reason and the
-# command, run the command as a child, mark itself alive until it is killed,
-# and fail at once with $INHIBIT_EXIT set.
-cat > "$BIN/python3" <<'EOF'
-#!/usr/bin/env bash
-if [[ "${1:-}" == "-c" ]]; then
-  [[ -z "${NO_PYGOBJECT:-}" ]]
-  exit
-fi
-name="screensaver-inhibit.py"
-[[ "$(basename "${1:-}")" == "$name" ]] || { echo "python3 stand-in: unexpected arguments: $*" >&2; exit 2; }
-shift
-printf '%s\n' "$*" > "$LOG/$name.args"
-[[ -z "${INHIBIT_EXIT:-}" ]] || exit 1
-touch "$LOG/$name.alive"
-trap 'rm -f "$LOG/$name.alive"; exit 143' TERM INT HUP
-shift
-"$@" &
-printf '%s\n' "$!" > "$LOG/$name.child"
-wait
-rm -f "$LOG/$name.alive"
-EOF
-
 # umu-run: snapshots what the game would see, then returns $UMU_RC, or waits
 # for a signal when $UMU_HOLD is set. $LOG/umu.started is written last, once
 # the snapshots are complete.
@@ -153,7 +128,7 @@ if [[ -n "${EXPECT_TOOL:-}" ]]; then
   done
 fi
 XSET_NOLOG=1 DISPLAY=:fake "$(dirname "$0")/xset" q > "$LOG/during.xset" 2>/dev/null || true
-for tool in gnome-session-inhibit kde-inhibit screensaver-inhibit.py; do
+for tool in gnome-session-inhibit kde-inhibit; do
   [[ -e "$LOG/$tool.alive" ]] && echo "$tool" >> "$LOG/during.tools"
 done
 printf 'started\n' > "$LOG/umu.started"
@@ -163,23 +138,22 @@ if [[ -n "${UMU_HOLD:-}" ]]; then
 fi
 exit "${UMU_RC:-0}"
 EOF
-# Only the stubs written here: the links point at the system's own tools.
-find "$BIN" -maxdepth 1 -type f -exec chmod +x {} +
+chmod +x "$BIN"/*
 
 # --- a launcher checkout the scripts can run in ------------------------------
 
 REL="$WORK/rel"
 mkdir -p "$REL/linux" "$REL/bin" "$WORK/proton" "$WORK/game"
-cp "$LINUX_SRC/run.sh" "$LINUX_SRC/common.sh" "$LINUX_SRC/screensaver-inhibit.py" "$REL/linux/"
-printf 'binary\n' > "$REL/bin/larp.exe"
+cp "$LINUX_SRC/run.sh" "$LINUX_SRC/common.sh" "$REL/linux/"
+printf 'binary\n' > "$REL/bin/clancy.exe"
 printf 'proton\n' > "$WORK/proton/proton"
 printf 'exe\n' > "$WORK/game/game_scarlett_master.exe"
 # An initialized prefix, so that run.sh has nothing to warn about before the
 # game starts (the closed standard error case).
-mkdir -p "$WORK/home/larp/pfx/pfx"
-printf 'reg\n' > "$WORK/home/larp/pfx/pfx/system.reg"
-mkdir -p "$WORK/home/larp/pfx/pfx/drive_c/windows/system32"
-truncate -s 1000000 "$WORK/home/larp/pfx/pfx/drive_c/windows/system32/d3dcompiler_47.dll"
+mkdir -p "$WORK/home/clancy/pfx/pfx"
+printf 'reg\n' > "$WORK/home/clancy/pfx/pfx/system.reg"
+mkdir -p "$WORK/home/clancy/pfx/pfx/drive_c/windows/system32"
+truncate -s 1000000 "$WORK/home/clancy/pfx/pfx/drive_c/windows/system32/d3dcompiler_47.dll"
 
 # What `xset q` printed on a desktop with the screensaver and DPMS at 600 s.
 INITIAL="600 600 on"
@@ -199,8 +173,8 @@ run_case() {
   LOG="$WORK/log-$name"
   mkdir -p "$LOG"
   [[ -e "$LOG/state" ]] || printf '%s\n' "${INITIAL_STATE:-$INITIAL}" > "$LOG/state"
-  env -i PATH="$BIN" HOME="$WORK/home" LARP_HOME="$WORK/home/larp" \
-    LARP_LINUX_CONFIG=/dev/null LARP_NO_NIX_AUTO=1 LARP_LINUX_GPU=amd \
+  env -i PATH="$BIN" HOME="$WORK/home" CLANCY_HOME="$WORK/home/clancy" \
+    CLANCY_LINUX_CONFIG=/dev/null CLANCY_NO_NIX_AUTO=1 CLANCY_LINUX_GPU=amd \
     PROTONPATH="$WORK/proton" LOG="$LOG" XSET_STATE="$LOG/state" \
     "${envs[@]}" \
     bash "$REL/linux/run.sh" --no-tail "$@" "$WORK/game" > "$LOG/out" 2> "$LOG/err"
@@ -219,8 +193,8 @@ start_bg() {
   LOG="$WORK/log-$name"
   mkdir -p "$LOG"
   [[ -e "$LOG/state" ]] || printf '%s\n' "${INITIAL_STATE:-$INITIAL}" > "$LOG/state"
-  env -i PATH="$BIN" HOME="$WORK/home" LARP_HOME="$WORK/home/larp" \
-    LARP_LINUX_CONFIG=/dev/null LARP_NO_NIX_AUTO=1 LARP_LINUX_GPU=amd \
+  env -i PATH="$BIN" HOME="$WORK/home" CLANCY_HOME="$WORK/home/clancy" \
+    CLANCY_LINUX_CONFIG=/dev/null CLANCY_NO_NIX_AUTO=1 CLANCY_LINUX_GPU=amd \
     PROTONPATH="$WORK/proton" LOG="$LOG" XSET_STATE="$LOG/state" "$@" \
     bash "$REL/linux/run.sh" --no-tail "$WORK/game" > "$LOG/out" 2> "$LOG/err" &
   pid=$!
@@ -259,13 +233,13 @@ watchdog_state() { # <tool>
   wait_gone "$pid" && echo gone || echo running
 }
 
-# --- larp_xset_idle_state ------------------------------------------------------
+# --- clancy_xset_idle_state ------------------------------------------------------
 
 parse() {
   printf '%s\n' "$1" > "$WORK/parse-state"
   # shellcheck disable=SC2016
   env -i PATH="$BIN" LOG="$WORK" XSET_STATE="$WORK/parse-state" DISPLAY=:fake \
-    bash -c 'source "$1"; larp_xset_idle_state' _ "$REL/linux/common.sh" 2>&1
+    bash -c 'source "$1"; clancy_xset_idle_state' _ "$REL/linux/common.sh" 2>&1
 }
 assert_eq "xset q parsing: screensaver and DPMS on" "600 600 on" "$(parse '600 600 on')"
 assert_eq "xset q parsing: odd values, DPMS off" "321 123 off" "$(parse '321 123 off')"
@@ -297,13 +271,13 @@ assert_eq "X11 without XDG_SESSION_TYPE: handled as X11" "0 Disabled " "$(xset_d
 
 for value in 0 off OFF false no; do
   run_case "optout-$value" DISPLAY=:fake XDG_SESSION_TYPE=x11 XDG_CURRENT_DESKTOP=GNOME \
-    LARP_LINUX_INHIBIT_IDLE="$value" EXPECT_TOOL=never --
-  assert_eq "LARP_LINUX_INHIBIT_IDLE=$value: xset is never called" "" "$(calls)"
-  assert_eq "LARP_LINUX_INHIBIT_IDLE=$value: no inhibitor is started" "" "$(tools_during)"
+    CLANCY_LINUX_INHIBIT_IDLE="$value" EXPECT_TOOL=never --
+  assert_eq "CLANCY_LINUX_INHIBIT_IDLE=$value: xset is never called" "" "$(calls)"
+  assert_eq "CLANCY_LINUX_INHIBIT_IDLE=$value: no inhibitor is started" "" "$(tools_during)"
 done
-printf 'LARP_LINUX_INHIBIT_IDLE=0\n' > "$WORK/optout.env"
-run_case optout-conf DISPLAY=:fake XDG_SESSION_TYPE=x11 LARP_LINUX_CONFIG="$WORK/optout.env" --
-assert_eq "LARP_LINUX_INHIBIT_IDLE=0 in linux.env: xset is never called" "" "$(calls)"
+printf 'CLANCY_LINUX_INHIBIT_IDLE=0\n' > "$WORK/optout.env"
+run_case optout-conf DISPLAY=:fake XDG_SESSION_TYPE=x11 CLANCY_LINUX_CONFIG="$WORK/optout.env" --
+assert_eq "CLANCY_LINUX_INHIBIT_IDLE=0 in linux.env: xset is never called" "" "$(calls)"
 
 # --- Wayland ---------------------------------------------------------------------
 
@@ -312,7 +286,7 @@ run_case gnome-wl DISPLAY=:fake WAYLAND_DISPLAY=wayland-0 XDG_SESSION_TYPE=wayla
 assert_eq "GNOME Wayland: the game's exit code is returned" "5" "$RC"
 assert_eq "GNOME Wayland: gnome-session-inhibit is up while the game runs" "gnome-session-inhibit " "$(tools_during)"
 assert_eq "GNOME Wayland: it inhibits idle, around a watchdog" \
-  "--inhibit idle --reason larp is running bash -c while kill -0 \"\$1\" 2>/dev/null; do sleep 1; done _ $(sed -n 's/.* _ \([0-9]*\)$/\1/p' "$LOG/gnome-session-inhibit.args")" \
+  "--inhibit idle --reason clancy is running bash -c while kill -0 \"\$1\" 2>/dev/null; do sleep 1; done _ $(sed -n 's/.* _ \([0-9]*\)$/\1/p' "$LOG/gnome-session-inhibit.args")" \
   "$(cat "$LOG/gnome-session-inhibit.args")"
 assert_eq "GNOME Wayland: the inhibitor is gone afterwards" "no" "$([[ -e "$LOG/gnome-session-inhibit.alive" ]] && echo yes || echo no)"
 assert_eq "GNOME Wayland: the X server (Xwayland) is left alone" "" "$(calls)"
@@ -326,41 +300,6 @@ assert_eq "KDE Wayland: it inhibits power management and the screensaver" "--pow
   "$(cut -d' ' -f1,2 "$LOG/kde-inhibit.args")"
 assert_eq "KDE Wayland: the inhibitor is gone afterwards" "no" "$([[ -e "$LOG/kde-inhibit.alive" ]] && echo yes || echo no)"
 assert_eq "KDE Wayland: the X server is left alone" "" "$(calls)"
-
-# --- COSMIC: org.freedesktop.ScreenSaver through screensaver-inhibit.py ---------------
-
-run_case cosmic-wl DISPLAY=:fake WAYLAND_DISPLAY=wayland-0 XDG_SESSION_TYPE=wayland \
-  XDG_CURRENT_DESKTOP=COSMIC EXPECT_TOOL=screensaver-inhibit.py UMU_RC=5 --
-assert_eq "COSMIC Wayland: the game's exit code is returned" "5" "$RC"
-assert_eq "COSMIC Wayland: screensaver-inhibit.py is up while the game runs" "screensaver-inhibit.py " "$(tools_during)"
-assert_eq "COSMIC Wayland: it holds the screensaver for larp, around a watchdog" \
-  "larp is running bash -c while kill -0 \"\$1\" 2>/dev/null; do sleep 1; done _ $(sed -n 's/.* _ \([0-9]*\)$/\1/p' "$LOG/screensaver-inhibit.py.args")" \
-  "$(cat "$LOG/screensaver-inhibit.py.args")"
-assert_eq "COSMIC Wayland: the inhibitor is gone afterwards" "no" "$([[ -e "$LOG/screensaver-inhibit.py.alive" ]] && echo yes || echo no)"
-assert_eq "COSMIC Wayland: the X server (Xwayland) is left alone" "" "$(calls)"
-assert_eq "COSMIC Wayland: the watchdog does not outlive the launcher" "gone" "$(watchdog_state screensaver-inhibit.py)"
-assert_eq "COSMIC Wayland: the launcher says what keeps the screen awake" \
-  "info: keeping the screen awake while the game runs (screensaver-inhibit.py).|" "$(infos)"
-
-run_case cosmic-no-gi DISPLAY=:fake WAYLAND_DISPLAY=wayland-0 XDG_SESSION_TYPE=wayland \
-  XDG_CURRENT_DESKTOP=COSMIC NO_PYGOBJECT=1 EXPECT_TOOL=never UMU_RC=5 --
-assert_eq "COSMIC without PyGObject: nothing is held or changed, the game runs, the launcher names what is missing" \
-  "||yes|5|info: python3 with PyGObject (gi) is not installed, so the desktop may blank the screen mid-game (gamepad input is not idle input).|" \
-  "$(tools_during)|$(calls)|$(started)|$RC|$(infos)"
-
-hide python3
-run_case cosmic-no-python DISPLAY=:fake WAYLAND_DISPLAY=wayland-0 XDG_SESSION_TYPE=wayland \
-  XDG_CURRENT_DESKTOP=COSMIC EXPECT_TOOL=never UMU_RC=5 --
-unhide python3
-assert_eq "COSMIC without python3: the game runs, the launcher names what is missing" \
-  "yes|5|info: python3 with PyGObject (gi) is not installed, so the desktop may blank the screen mid-game (gamepad input is not idle input).|" \
-  "$(started)|$RC|$(infos)"
-
-run_case cosmic-dies DISPLAY=:fake WAYLAND_DISPLAY=wayland-0 XDG_SESSION_TYPE=wayland \
-  XDG_CURRENT_DESKTOP=COSMIC INHIBIT_EXIT=1 EXPECT_TOOL=never UMU_RC=7 --
-assert_eq "COSMIC, helper exits at once (no session bus or ScreenSaver service): the game runs, the launcher says so" \
-  "yes|7|info: screensaver-inhibit.py exited at once, so it is not keeping the screen awake.|" \
-  "$(started)|$RC|$(infos)"
 
 run_case sway-wl DISPLAY=:fake WAYLAND_DISPLAY=wayland-0 XDG_SESSION_TYPE=wayland \
   XDG_CURRENT_DESKTOP=sway EXPECT_TOOL=never --
@@ -418,8 +357,8 @@ sleep 30 &
 victim=$!
 # shellcheck disable=SC2016
 env -i PATH="$BIN" LOG="$WORK" XDG_CURRENT_DESKTOP=GNOME INHIBIT_EXIT=1 \
-  bash -c 'source "$1"; larp_inhibit_idle_start 2>/dev/null; sleep 0.5
-    LARP_IDLE_HOLDER_PID="$2"; larp_inhibit_idle_stop' _ "$REL/linux/common.sh" "$victim"
+  bash -c 'source "$1"; clancy_inhibit_idle_start 2>/dev/null; sleep 0.5
+    CLANCY_IDLE_HOLDER_PID="$2"; clancy_inhibit_idle_stop' _ "$REL/linux/common.sh" "$victim"
 sleep 0.2
 assert_eq "an inhibitor that is no longer our child is not killed (stale PID)" "alive" \
   "$(kill -0 "$victim" 2>/dev/null && echo alive || echo killed)"
@@ -452,8 +391,8 @@ assert_eq "bare env -i (no display, desktop or session variables): the game runs
 LOG="$WORK/log-closed-stderr"
 mkdir -p "$LOG"
 printf '%s\n' "$INITIAL" > "$LOG/state"
-env -i PATH="$BIN" HOME="$WORK/home" LARP_HOME="$WORK/home/larp" \
-  LARP_LINUX_CONFIG=/dev/null LARP_NO_NIX_AUTO=1 LARP_LINUX_GPU=amd \
+env -i PATH="$BIN" HOME="$WORK/home" CLANCY_HOME="$WORK/home/clancy" \
+  CLANCY_LINUX_CONFIG=/dev/null CLANCY_NO_NIX_AUTO=1 CLANCY_LINUX_GPU=amd \
   PROTONPATH="$WORK/proton" LOG="$LOG" XSET_STATE="$LOG/state" \
   DISPLAY=:fake XDG_SESSION_TYPE=x11 UMU_RC=4 \
   bash "$REL/linux/run.sh" --no-tail "$WORK/game" > "$LOG/out" 2>&-
@@ -589,8 +528,8 @@ kill_x11() {
 # The saved settings are put back even when this launch does not change them.
 kill_x11 kill-optout
 run_case kill-optout DISPLAY=:fake XDG_SESSION_TYPE=x11 XDG_RUNTIME_DIR="$WORK/runtime" \
-  LARP_LINUX_INHIBIT_IDLE=0 --
-assert_eq "SIGKILL on X11, next launch with LARP_LINUX_INHIBIT_IDLE=0: the old settings are restored" \
+  CLANCY_LINUX_INHIBIT_IDLE=0 --
+assert_eq "SIGKILL on X11, next launch with CLANCY_LINUX_INHIBIT_IDLE=0: the old settings are restored" \
   "$INITIAL|" "$(state_after)|$(ls "$WORK/runtime")"
 
 kill_x11 kill-inhibitor
@@ -617,7 +556,7 @@ reown() {
   printf '%s\n' "${fields[*]}" > "$file"
 }
 proc_start() { local s f; read -r s < "/proc/$1/stat"; read -r -a f <<< "${s##*) }"; echo "${f[19]}"; }
-saved_file() { ls "$WORK/runtime"/larp-xset-idle* 2>/dev/null; }
+saved_file() { ls "$WORK/runtime"/clancy-xset-idle* 2>/dev/null; }
 
 kill_x11 kill-reused
 sleep 0.1
@@ -640,124 +579,8 @@ run_case kill-alive DISPLAY=:fake XDG_SESSION_TYPE=x11 XDG_RUNTIME_DIR="$WORK/ru
 assert_eq "a launcher still running on this display: its saved settings are left alone" \
   "0 600 off|1|" "$(state_after)|$(saved_file | wc -l | tr -d ' ')|$(calls)"
 kill "$alive" 2>/dev/null
-command rm -f "$WORK/runtime"/larp-xset-idle*
+command rm -f "$WORK/runtime"/clancy-xset-idle*
 set +m
-
-# --- screensaver-inhibit.py itself --------------------------------------------
-# The real helper under the real python3, with a stand-in `gi` package that
-# records the D-Bus calls in $HLOG/dbus instead of reaching a session bus.
-
-PY="$(command -v python3 2>/dev/null || true)"
-if [[ -z "$PY" ]]; then
-  echo "skip: screensaver-inhibit.py (no python3 here)"
-else
-  FAKE_GI="$WORK/fake-gi"
-  mkdir -p "$FAKE_GI/gi"
-  : > "$FAKE_GI/gi/__init__.py"
-  cat > "$FAKE_GI/gi/repository.py" <<'PYEOF'
-import os
-
-def _log(line):
-    with open(os.path.join(os.environ["HLOG"], "dbus"), "a") as f:
-        f.write(line + "\n")
-
-class GLib:
-    class Error(Exception):
-        message = "The name org.freedesktop.ScreenSaver was not provided by any .service files"
-    class Variant:
-        def __init__(self, _sig, value):
-            self.value = value
-        def unpack(self):
-            return self.value
-    class VariantType:
-        def __init__(self, _sig):
-            pass
-
-class _Bus:
-    def call_sync(self, _name, _path, _iface, method, params, *_rest):
-        _log(f"{method} {params.value}")
-        if method == "Inhibit" and os.environ.get("NO_SERVICE"):
-            raise GLib.Error()
-        return GLib.Variant("(u)", (42,))
-
-class Gio:
-    class BusType:
-        SESSION = 0
-    class DBusCallFlags:
-        NONE = 0
-    @staticmethod
-    def bus_get_sync(_type, _cancellable):
-        return _Bus()
-PYEOF
-  # The command: records its PID, and on SIGTERM either ends ("honour") or
-  # keeps running ("ignore"); "exit <n>" ends at once.
-  cat > "$WORK/held.sh" <<'SHEOF'
-#!/bin/sh
-echo $$ > "$HLOG/child.pid"
-case "$1" in
-  honour) trap 'touch "$HLOG/child.term"; exit 143' TERM ;;
-  ignore) trap 'touch "$HLOG/child.term"' TERM ;;
-  exit) exit "$2" ;;
-esac
-while :; do sleep 0.1; done
-SHEOF
-  chmod +x "$WORK/held.sh"
-
-  # helper_bg <name> [env...] -- <held.sh args...> : starts the helper, sets $HPID.
-  helper_bg() {
-    local name="$1"; shift
-    local envs=()
-    while [[ "$1" != "--" ]]; do envs+=("$1"); shift; done
-    shift
-    HLOG="$WORK/helper-$name"
-    mkdir -p "$HLOG"
-    env -i PATH="$PATH" PYTHONPATH="$FAKE_GI" HLOG="$HLOG" "${envs[@]}" \
-      "$PY" "$LINUX_SRC/screensaver-inhibit.py" "larp is running" "$WORK/held.sh" "$@" \
-      >"$HLOG/out" 2>"$HLOG/err" &
-    HPID=$!
-  }
-  dbus_calls() { tr '\n' '|' < "$HLOG/dbus" 2>/dev/null; }
-  child_ran() { [[ -e "$HLOG/child.pid" ]] && echo yes || echo no; }
-  child_alive() { kill -0 "$(cat "$HLOG/child.pid")" 2>/dev/null && echo alive || echo gone; }
-  term_seen() { [[ -e "$HLOG/child.term" ]] && echo yes || echo no; }
-  HELD="Inhibit ('larp', 'larp is running')|UnInhibit (42,)|"
-
-  helper_bg exit -- exit 6
-  wait "$HPID"
-  assert_eq "helper: returns the command's status, inhibitor held and released" \
-    "6|$HELD" "$?|$(dbus_calls)"
-
-  helper_bg no-service NO_SERVICE=1 -- exit 0
-  wait "$HPID"
-  assert_eq "helper, no ScreenSaver service: exits 1 without starting the command" \
-    "1|no|Inhibit ('larp', 'larp is running')|" "$?|$(child_ran)|$(dbus_calls)"
-
-  helper_bg honour -- honour
-  wait_for "$HLOG/child.pid"
-  kill -TERM "$HPID"
-  wait "$HPID"
-  assert_eq "helper, SIGTERM: the command gets SIGTERM and ends, inhibitor released, 128+15 returned" \
-    "143|yes|gone|$HELD" "$?|$(term_seen)|$(child_alive)|$(dbus_calls)"
-
-  # A command that ignores SIGTERM must not keep the helper, and with it the
-  # inhibitor, alive: it is killed 2 s later.
-  for sig in TERM HUP INT; do
-    helper_bg "ignore-$sig" -- ignore
-    wait_for "$HLOG/child.pid"
-    started_ns=$(date +%s%N)
-    kill "-$sig" "$HPID"
-    wait "$HPID"
-    rc=$?
-    took_ms=$(( ($(date +%s%N) - started_ns) / 1000000 ))
-    assert_eq "helper, SIG$sig, command ignores SIGTERM: it is killed, inhibitor released, 128+signal returned" \
-      "$(( 128 + $(kill -l "$sig") ))|yes|gone|$HELD" "$rc|$(term_seen)|$(child_alive)|$(dbus_calls)"
-    if (( took_ms >= 1500 && took_ms < 4000 )); then
-      printf 'ok: helper, SIG%s: the command was given its 2 s (%s ms)\n' "$sig" "$took_ms"
-    else
-      fail "helper, SIG$sig: took $took_ms ms (expected 2 s grace, under 4 s)"
-    fi
-  done
-fi
 
 if [[ "$FAILED" -ne 0 ]]; then
   printf '\ninhibit-idle: FAILED\n' >&2

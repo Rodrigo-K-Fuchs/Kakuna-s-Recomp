@@ -12,9 +12,9 @@
 // sun showed in a few 16 x 16 tiles only. Why the translation miscounts there is not established.
 //
 // Tile and liveness as in b8f3 (the tiles in a row, k.z, is used as it stands, as on the console); the classes
-// are b8f3's block, kept identical (tests/shadow_tile_count.rs): the writer fills exactly the room counted here.
-// The tile words are an R32_UINT view, read as RWBuffer<uint> (shaders/replace/README.md), as b8f3 reads
-// and writes them. As on the console, a group whose thread 0 is not live writes nothing.
+// are b8f3's block, kept identical (crates/clancy-shader/tests/shadow_tile_count.rs): the writer fills exactly
+// the room counted here. The tile words are an R32_UINT view, read as RWBuffer<uint> (README "Descriptors"),
+// as b8f3 reads and writes them. As on the console, a group whose thread 0 is not live writes nothing.
 
 #include "view_heap_layout.hlsli"
 

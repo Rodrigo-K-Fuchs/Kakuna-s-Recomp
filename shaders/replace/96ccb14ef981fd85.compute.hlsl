@@ -7152,6 +7152,7 @@ void comp_main()
         heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_118 + 512u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_287, _286)] = asfloat(_22369).xxxx;
         uint4 _22390 = asuint(table_cbv(asuint(asfloat(_54.Load<uint>((_126 >> 2u) * 4 + 0))), 5u));
         uint _22391 = _22390.y;
+        uint _22614 = _22183;
         if (0u == _382)
         {
             uint _22397 = min((((_118 + 384u) >> 5u) << 2u), 2147483584u);
@@ -7220,10 +7221,9 @@ void comp_main()
                     }
                     _22469 = _24222;
                 }
-                // (The ballot taken before the branch above, not a second WaveActiveBallot here: dxc -O3 moves a call
-                // placed here into both arms of that branch, where each arm's lanes ballot alone. The first lane is
-                // then missing from the others' count of lanes before them: at the denoise records below, the second
-                // lane's record lands on the first's and the wave's last reserved record is never written.)
+                // The ballot taken before the branch above, not a second one here: the compiler moves a ballot
+                // placed here into both arms of that branch, where each arm's lanes ballot alone, and every lane
+                // after the first then counts one lane too few (one denoise record of each wave lost).
                 uint4 _22470 = _22449;
                 uint _22471 = _22470.x;
                 uint _22473 = WaveReadLaneAt(_22469, firstbitlow(_22471));
@@ -7271,10 +7271,9 @@ void comp_main()
                             }
                             _22535 = _24221;
                         }
-                        // (The ballot taken before the branch above, not a second WaveActiveBallot here: dxc -O3 moves a call
-                        // placed here into both arms of that branch, where each arm's lanes ballot alone. The first lane is
-                        // then missing from the others' count of lanes before them: at the denoise records below, the second
-                        // lane's record lands on the first's and the wave's last reserved record is never written.)
+                        // The ballot taken before the branch above, not a second one here: the compiler moves a ballot
+                        // placed here into both arms of that branch, where each arm's lanes ballot alone, and every lane
+                        // after the first then counts one lane too few (one denoise record of each wave lost).
                         uint4 _22536 = _22517;
                         if (!_22487)
                         {
@@ -7293,15 +7292,16 @@ void comp_main()
             }
             bool _22611 = 4294967295u != _22585;
             uint _22612 = 256u + _22585;
-            uint _22614 = _22611 ? _22612 : _22183;
+            _22614 = _22611 ? _22612 : _22183;
             heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_118 + 640u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_287, _286)] = asfloat(_22614).xxxx;
             heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_118 + 544u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_287, _286)] = asfloat(_22611 ? _22612 : _22182).xxxx;
-            _92[(_22213 + 2112u) >> 2u] = _22614;
             heap_rwtex2d(min(asuint(asfloat(_54.Load<uint>((min((((_118 + 480u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_287, _286)] = asfloat(_239).xxxx;
         }
         uint _22644 = min((((_118 + 576u) >> 5u) << 2u), 2147483584u);
         uint _22649 = min((((_118 + 608u) >> 5u) << 2u), 2147483584u);
-        uint _22651 = (_22213 + 2112u) >> 2u;
+        // [1.9.4] the tile's entry: the allocating lane's value, read across the wave (lane _237 << 3, the tile's first), where the
+        // lanes read the group-shared word it wrote with no barrier between (after funk-larp e22008b).
+        uint _22651 = WaveReadLaneAt(_22614, _237 << 3u);
         uint _22994;
         uint _22654 = 0u;
         uint _22656 = 0u;
@@ -7313,10 +7313,10 @@ void comp_main()
         for (;;)
         {
             bool _22658 = _22656 == 2u;
-            _22659 = 4294967040u + _92[_22651];
+            _22659 = 4294967040u + _22651;
             bool _22660 = _22656 == 3u;
             bool _22662 = _22656 == 4u;
-            _22663 = 255u < _92[_22651];
+            _22663 = 255u < _22651;
             bool _22666 = _22656 == 5u;
             _22667 = _22391 > _22659;
             bool _22670 = _22656 == 6u;

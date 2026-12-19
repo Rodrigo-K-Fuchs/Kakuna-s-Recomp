@@ -34,6 +34,7 @@
 //   (4096 passes, which ended the program before its barriers).
 // The rest is the translation as it came: every name is a number of the decompile.
 
+#include "ray_safe.hlsli"
 #include "view_heap_layout.hlsli"
 
 static bool _10055;
@@ -58,7 +59,7 @@ SamplerState _57 : register(s2, space0);
 // The view heap, directly indexed (README "Descriptors"), with the view types the translation's
 // handles have; *_nu: the index differs between lanes (NonUniformResourceIndex).
 // The bytes (0, 4, 8 or 12) by which the raw view at each host view heap slot begins before the
-// console's view (larp_shader::emit::SLOT_SHIFTS, t253 space1): added to every byte offset through a
+// console's view (clancy_shader::emit::SLOT_SHIFTS, t253 space1): added to every byte offset through a
 // view from the heap, except where the sum passes 2^32, as the translation does.
 ByteAddressBuffer view_shifts : register(t253, space1);
 uint shifted(uint slot, uint off) { uint s = view_shifts.Load<uint>(min(slot, 2097151u) * 4); uint b = off + s; return b < s ? off : b; }
@@ -3319,8 +3320,8 @@ void comp_main()
                                 if ((0.0f <= rq_tmax) && !any(isnan(rq_origin)) && !any(isnan(rq_direction)))
                                 {
                                     RayDesc rq_ray = { rq_origin, 0.0f, rq_direction, rq_tmax };
-                                    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
-                                    rq.TraceRayInline(scene, RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, _4196, rq_ray);
+                                    RayQuery<RAY_FLAG_NONE> rq;
+                                    rq.TraceRayInline(scene, RAY_FLAG_NONE, _4196, ray_safe(rq_ray));
                                     while (rq.Proceed())
                                     {
                                         // The title's stop (console 0x2584-0x258c, 0x25ac): the count past 0xfffe ends

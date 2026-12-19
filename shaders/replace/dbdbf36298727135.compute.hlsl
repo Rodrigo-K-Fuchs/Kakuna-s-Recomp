@@ -8259,6 +8259,7 @@ void comp_main()
                 float _33353 = min(_33352, 0.0f);
                 uint _33362 = uint(((_33351 & 2147483647u) > 2139095040u) ? min(_33353, 64.0f) : max(_33353, min(max(_33352, 0.0f), 64.0f)));
                 heap_RWTexture2D_float4(min(asuint(asfloat(table_lists.Load<uint>((min((((_106 + 512u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_360, _361)] = asfloat(_33362).xxxx;
+                uint _33649 = _33228;
                 if (0u == ((_104 << 2u) + _101))
                 {
                     uint _33379 = min((((_106 + 384u) >> 5u) << 2u), 2147483584u);
@@ -8330,10 +8331,9 @@ void comp_main()
                             }
                             _33459 = _35442;
                         }
-                        // (The ballot taken before the branch above, not a second WaveActiveBallot here: dxc -O3 moves a call
-                        // placed here into both arms of that branch, where each arm's lanes ballot alone. The first lane is
-                        // then missing from the others' count of lanes before them: at the denoise records below, the second
-                        // lane's record lands on the first's and the wave's last reserved record is never written.)
+                        // The ballot taken before the branch above, not a second one here: the compiler moves a ballot
+                        // placed here into both arms of that branch, where each arm's lanes ballot alone, and every lane
+                        // after the first then counts one lane too few (one denoise record of each wave lost).
                         uint4 _33460 = _33431;
                         uint _33461 = _33460.x;
                         uint _33463 = WaveReadLaneAt(_33459, firstbitlow(_33461));
@@ -8387,10 +8387,9 @@ void comp_main()
                                     }
                                     _33545 = _35441;
                                 }
-                                // (The ballot taken before the branch above, not a second WaveActiveBallot here: dxc -O3 moves a call
-                                // placed here into both arms of that branch, where each arm's lanes ballot alone. The first lane is
-                                // then missing from the others' count of lanes before them: at the denoise records below, the second
-                                // lane's record lands on the first's and the wave's last reserved record is never written.)
+                                // The ballot taken before the branch above, not a second one here: the compiler moves a ballot
+                                // placed here into both arms of that branch, where each arm's lanes ballot alone, and every lane
+                                // after the first then counts one lane too few (one denoise record of each wave lost).
                                 uint4 _33546 = _33515;
                                 if (!_33477)
                                 {
@@ -8413,8 +8412,7 @@ void comp_main()
                     }
                     bool _33646 = 4294967295u != _33607;
                     uint _33647 = 256u + _33607;
-                    uint _33649 = _33646 ? _33647 : _33228;
-                    _77[512u] = _33649;
+                    _33649 = _33646 ? _33647 : _33228;
                     heap_RWTexture2D_float4(min(asuint(asfloat(table_lists.Load<uint>((min((((_106 + 640u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_360, _361)] = asfloat(_33649).xxxx;
                     heap_RWTexture2D_float4(min(asuint(asfloat(table_lists.Load<uint>((min((((_106 + 544u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_360, _361)] = asfloat(_33646 ? _33647 : _33231).xxxx;
                     heap_RWTexture2D_float4(min(asuint(asfloat(table_lists.Load<uint>((min((((_106 + 480u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), NULL_SLOT))[uint2(_360, _361)] = asfloat(_330).xxxx;
@@ -8425,8 +8423,11 @@ void comp_main()
                 uint _33675 = min((((_106 + 608u) >> 5u) << 2u), 2147483584u);
                 precise float _33676 = 0.5f + float(_33231);
                 uint _33678 = uint(_33676);
-                uint _33683 = 4294967040u + _77[512u];
-                bool _33689 = (255u < _77[512u]) ? (!(_963 > _33683)) : true;
+                // [1.9.4] the tile's entry: the allocating lane's value, read across the wave (lane 0), where the
+                // lanes read the group-shared word it wrote with no barrier between (after funk-larp e22008b).
+                uint tile_entry = WaveReadLaneAt(_33649, 0u);
+                uint _33683 = 4294967040u + tile_entry;
+                bool _33689 = (255u < tile_entry) ? (!(_963 > _33683)) : true;
                 if (!_33689)
                 {
                     uint _33694 = asuint(asfloat(table_lists.Load<uint>((_117 >> 2u) * 4 + 0)));

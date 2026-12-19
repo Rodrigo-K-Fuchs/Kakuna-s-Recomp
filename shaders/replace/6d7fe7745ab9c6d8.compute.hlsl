@@ -106,6 +106,8 @@
 //   limit (2147483644 & x among them); the indices into the root view t253 (min(slot, 2097151u)). The address
 //   arithmetic of the walks' and the vertex reads' title memory that the queries left unused (126 slots of cb
 //   +0x44 + a field, 150 byte offsets) is as it came; nothing reads it.
+// - [1.9.4] the two waterfall loops at the end (the bins' counts, one pass a distinct bin) are one
+//   WaveMatch a bin, marked where it is.
 // The rest is the translation as it came: every name is a number of the decompile.
 //
 // Not established:
@@ -118,6 +120,7 @@
 //   dword at +12 of the buffer that descriptor names (0x1794, no per-lane address; 0x17A0-0x17B4), are
 //   the same in every lane once that descriptor is.
 
+#include "ray_safe.hlsli"
 #include "view_heap_layout.hlsli"
 
 static uint _31330;
@@ -138,7 +141,7 @@ RaytracingAccelerationStructure scene0 : register(t248, space1);
 RaytracingAccelerationStructure scene1 : register(t249, space1);
 // The host top level of structure view 2 (table at root parameter 1, +0xE0: site 7).
 RaytracingAccelerationStructure scene2 : register(t250, space1);
-// The layer's copies of its bottom levels' triangle positions (crates/larp-gpu/src/rt.rs, Range):
+// The layer's copies of its bottom levels' triangle positions (crates/clancy-gpu/src/rt.rs, Range):
 // a copy is dword 0 the geometries G, dwords 1..G each geometry's first triangle, dword G + 1 the
 // triangles, then from byte 4 (G + 2) 36 bytes a triangle: its vertices' float3 in index order,
 // in the bottom level's space. Read only.
@@ -150,7 +153,9 @@ RWByteAddressBuffer rt_instances1 : register(u249, space1);
 // The counters: from byte RT_COUNTS_AT, block b (0 site 1, 1 sites 2 and 5, 2 site 3, 3 sites 4
 // and 6) at dword 3b lanes at its position test, 3b + 1 lanes with positions, 3b + 2 normals of
 // length 0; dword 12 lanes at the facing test, 13 lanes passing it.
+RWByteAddressBuffer rt_counts : register(u252, space1);
 #define RT_NONE 4294967295u
+#define RT_COUNTS_AT 34000u
 // The pool address of triangle `primitive` of geometry `geometry` in the copy at `copy`, or
 // RT_NONE (no copy, or no such triangle in it).
 uint rt_triangle(uint copy, uint geometry, uint primitive)
@@ -165,9 +170,6 @@ uint rt_triangle(uint copy, uint geometry, uint primitive)
         return RT_NONE;
     return copy + 4u * (geometries + 2u) + 36u * (first.x + primitive);
 }
-#ifdef LARP_RT_COUNTS
-RWByteAddressBuffer rt_counts : register(u252, space1);
-#define RT_COUNTS_AT 34000u
 // Adds the active lanes where `lanes` holds to counter `i`, once a wave.
 void rt_count(uint i, bool lanes)
 {
@@ -178,9 +180,6 @@ void rt_count(uint i, bool lanes)
         rt_counts.InterlockedAdd(RT_COUNTS_AT + 4u * i, n, was);
     }
 }
-#else
-#define rt_count(i, lanes)
-#endif
 
 Buffer<float4> heap_buf(uint i) { Buffer<float4> r = ResourceDescriptorHeap[i]; return r; }
 RWBuffer<float4> heap_rwbuf(uint i) { RWBuffer<float4> r = ResourceDescriptorHeap[i]; return r; }
@@ -195,7 +194,7 @@ float4 cbv_row(ByteAddressBuffer b, uint o, uint row)
     return asfloat(b.Load4(o + (row << 4u)));
 }
 // The bytes (0, 4, 8 or 12) by which the raw view at each host view heap slot begins before the
-// console's view (larp_shader::emit::SLOT_SHIFTS, t253 space1): added to every byte offset through a
+// console's view (clancy_shader::emit::SLOT_SHIFTS, t253 space1): added to every byte offset through a
 // view from the heap, except where the sum passes 2^32, as the translation does.
 ByteAddressBuffer view_shifts : register(t253, space1);
 // The same with the slot's shift read already (the table views' sh_ in comp_main).
@@ -1050,8 +1049,8 @@ void comp_main()
                                             if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                             {
                                                 RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
-                                                rq.TraceRayInline(scene0, RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, _742, rq_ray);
+                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> rq;
+                                                rq.TraceRayInline(scene0, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, _742, ray_safe(rq_ray));
                                                 while (rq.Proceed())
                                                 {
                                                     // The title's stop (console 0xD44-0xD6C): a pass a candidate; at the cap (cb +0x1AC, _1013 <= the
@@ -2945,8 +2944,8 @@ void comp_main()
                                                 if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                                 {
                                                     RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                    RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
-                                                    rq.TraceRayInline(scene1, RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, _742, rq_ray);
+                                                    RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> rq;
+                                                    rq.TraceRayInline(scene1, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, _742, ray_safe(rq_ray));
                                                     while (rq.Proceed())
                                                     {
                                                         // The title's stop (console 0x2530-0x2538, 0x26F4): a pass a candidate; the query goes on while the cap
@@ -3809,8 +3808,8 @@ void comp_main()
                                                             if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                                             {
                                                                 RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
-                                                                rq.TraceRayInline(scene0, RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, _742, rq_ray);
+                                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> rq;
+                                                                rq.TraceRayInline(scene0, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, _742, ray_safe(rq_ray));
                                                                 while (rq.Proceed())
                                                                 {
                                                                     // The title's stop (console 0x62A8-0x62B0, 0x646C): a pass a candidate; the query goes on while the cap
@@ -5746,8 +5745,8 @@ void comp_main()
                                             if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                             {
                                                 RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
-                                                rq.TraceRayInline(scene0, RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, _742, rq_ray);
+                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> rq;
+                                                rq.TraceRayInline(scene0, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, _742, ray_safe(rq_ray));
                                                 while (rq.Proceed())
                                                 {
                                                     // The title's stop (console 0x39D4-0x39FC): a pass a candidate; at the cap (cb +0x1AC, _1013 <= the
@@ -7605,8 +7604,8 @@ void comp_main()
                                                 if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                                 {
                                                     RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                    RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
-                                                    rq.TraceRayInline(scene1, RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, _742, rq_ray);
+                                                    RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> rq;
+                                                    rq.TraceRayInline(scene1, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, _742, ray_safe(rq_ray));
                                                     while (rq.Proceed())
                                                     {
                                                         // The title's stop (console 0x50C8-0x50D0, 0x528C): a pass a candidate; the query goes on while the cap
@@ -8400,8 +8399,8 @@ void comp_main()
                                                             if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                                             {
                                                                 RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
-                                                                rq.TraceRayInline(scene0, RAY_FLAG_CULL_BACK_FACING_TRIANGLES | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, _742, rq_ray);
+                                                                RayQuery<RAY_FLAG_CULL_BACK_FACING_TRIANGLES> rq;
+                                                                rq.TraceRayInline(scene0, RAY_FLAG_CULL_BACK_FACING_TRIANGLES, _742, ray_safe(rq_ray));
                                                                 while (rq.Proceed())
                                                                 {
                                                                     // The title's stop (console 0x79D8-0x79E0, 0x7B9C): a pass a candidate; the query goes on while the cap
@@ -11280,8 +11279,8 @@ void comp_main()
                                                 if ((0.0f < rq_tmax) && !any(isnan(rq_o)) && !any(isnan(rq_d)))
                                                 {
                                                     RayDesc rq_ray = { rq_o, 0.0f, rq_d, rq_tmax };
-                                                    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
-                                                    rq.TraceRayInline(scene2, RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES, 255u, rq_ray);
+                                                    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> rq;
+                                                    rq.TraceRayInline(scene2, RAY_FLAG_FORCE_NON_OPAQUE, 255u, ray_safe(rq_ray));
                                                     while (rq.Proceed())
                                                     {
                                                         // The title's stop (console 0xA4F4-0xA51C): a pass a candidate; at the cap (cb +0x1AC, _1013 <= the
@@ -11731,8 +11730,17 @@ void comp_main()
                                 precise float _29053 = 2047.0f * _29052;
                                 float _29058 = asfloat(_24476);
                                 precise float _29059 = 2047.0f * _29058;
+                                uint _29067 = _24994 & 2147483647u;
+                                uint _29068 = _29067 - 939524096u;
+                                uint _29074 = ((_29068 + 4095u) + ((_29068 >> 13u) & 1u)) >> 13u;
+                                uint _29080 = _29067 >> 23u;
+                                uint _29081 = 126u - _29080;
+                                uint _29084 = (_29081 > 31u) ? 31u : _29081;
+                                uint _29089 = (_29080 == 0u) ? 0u : ((_29067 & 8388607u) | 8388608u);
+                                uint _29090 = _29089 >> _29084;
+                                uint _29091 = _29084 - 1u;
                                 uint _29143 = 1023u & _24473;
-                                uint _29158 = (((uint((_29058 == 0.0f) ? 0.0f : _29059) << 16u) | (_24471 << 27u)) | ((0u != _28981) ? 32768u : 0u)) | (32767u & ((_28978 & 4294901760u) | (uint(asuint16(float16_t(asfloat(_24994)))) & 65535u)));
+                                uint _29158 = (((uint((_29058 == 0.0f) ? 0.0f : _29059) << 16u) | (_24471 << 27u)) | ((0u != _28981) ? 32768u : 0u)) | (32767u & ((_28978 & 4294901760u) | ((((_29067 > 2139095040u) ? (((_29067 >> 13u) & 1023u) | 32256u) : ((_29067 < 947912704u) ? (_29090 + (((_29089 >> _29091) & 1u) & (uint((_29089 & ((1u << _29091) - 1u)) != 0u) | (_29090 & 1u)))) : ((_29067 == 2139095040u) ? 31744u : ((_29074 >= 31744u) ? 31744u : _29074)))) | ((_24994 >> 16u) & 32768u)) & 65535u)));
                                 h_rwbuf_171_512[min(_29048, 134217727u)] = asfloat(_29158).xxxx;
                                 h_rwbuf_171_512[min((1u + _29048), 134217727u)] = asfloat(((130048u & (_24483 << 10u)) | (_24475 << 17u)) | _29143).xxxx;
                                 h_rwbuf_171_512[min((2u + _29048), 134217727u)] = asfloat(((((((0u != _24481) ? 2147483648u : 0u) | ((0u != _24478) ? 1073741824u : 0u)) | uint((_29052 == 0.0f) ? 0.0f : _29053)) | (268433408u & (_24479 << 11u))) | ((0u != _24477) ? 536870912u : 0u)) | ((0u != _28977) ? 268435456u : 0u)).xxxx;
@@ -11971,92 +11979,32 @@ void comp_main()
         _29450 = 65535u;
         _29451 = 65535u;
     }
-    uint _29460;
-    uint _29457 = 0u;
-    uint _29459 = 1u;
-    bool _29461;
-    for (;;)
+    // [1.9.4] each bin's count: the console's waterfall loops (a pass a distinct bin among the wave's lanes,
+    // the first lane's; at most 4096 passes) are one WaveMatch a bin. The lanes holding a bin other than
+    // 65535 add their number to the bin's counter once, from the lowest of them, as the loop's pass did; the
+    // wave is 32 lanes ([WaveSize(32)]), so the match is its .x. (After Darner 290b088b, 29bf1873.)
     {
-        _29461 = 0u != _29459;
-        if (_29461)
+        uint4 bin_a_lanes = WaveMatch(_29451);
+        if ((65535u != _29451) && (firstbitlow(bin_a_lanes.x) == WaveGetLaneIndex()))
         {
-            uint _29462 = WaveReadLaneFirst(_29451);
-            bool _29463 = 65535u != _29451;
-            bool _29464 = _29462 == _29451;
-            if (!(_29463 ? (!_29464) : true))
-            {
-                bool _29467 = _29463 && _29464;
-                uint _29469 = WaveActiveSum(uint(_29467));
-                if (firstbitlow(WaveActiveBallot(_29467).x) == countbits((WaveGetLaneIndex() >= 32u) ? 4294967295u : ((1u << (WaveGetLaneIndex() & 31u)) - 1u)))
-                {
-                    uint _29492;
-                    uint tl_171_352 = _50.Load<uint>(((((_171 + 352u) >> 5u) << 2u) >> 2u) * 4 + 0);
-                    uint s_171_352 = min(tl_171_352, NULL_SLOT);
-                    RWByteAddressBuffer h_uav_raw_171_352 = heap_uav_raw(s_171_352);
-                    uint sh_171_352 = view_shifts.Load<uint>(min(s_171_352, 2097151u) * 4);
-                    h_uav_raw_171_352.InterlockedAdd(shifted_by(sh_171_352, (min((_29462 * 4u), 2147483584u) >> 2u) * 4 + 0), _29469, _29492);
-                }
-            }
-            _29460 = 1u ^ uint(_29464);
-        }
-        else
-        {
-            _29460 = 0u;
-        }
-        uint _29458 = _29457 + 1u;
-        if ((countbits(WaveActiveBallot(0u != _29460).x) != 0u) && (_29458 < 4096u))
-        {
-            _29457 = _29458;
-            _29459 = _29460;
-            continue;
-        }
-        else
-        {
-            break;
+            uint _29492;
+            uint tl_171_352 = _50.Load<uint>(((((_171 + 352u) >> 5u) << 2u) >> 2u) * 4 + 0);
+            uint s_171_352 = min(tl_171_352, NULL_SLOT);
+            RWByteAddressBuffer h_uav_raw_171_352 = heap_uav_raw(s_171_352);
+            uint sh_171_352 = view_shifts.Load<uint>(min(s_171_352, 2097151u) * 4);
+            h_uav_raw_171_352.InterlockedAdd(shifted_by(sh_171_352, (min((_29451 * 4u), 2147483584u) >> 2u) * 4 + 0), countbits(bin_a_lanes.x), _29492);
         }
     }
-    uint _29510;
-    uint _29507 = 0u;
-    uint _29509 = 1u;
-    bool _29511;
-    for (;;)
     {
-        _29511 = 0u != _29509;
-        if (_29511)
+        uint4 bin_b_lanes = WaveMatch(_29450);
+        if ((65535u != _29450) && (firstbitlow(bin_b_lanes.x) == WaveGetLaneIndex()))
         {
-            uint _29512 = WaveReadLaneFirst(_29450);
-            bool _29513 = 65535u != _29450;
-            bool _29514 = _29512 == _29450;
-            if (!(_29513 ? (!_29514) : true))
-            {
-                bool _29517 = _29513 && _29514;
-                uint _29519 = WaveActiveSum(uint(_29517));
-                if (firstbitlow(WaveActiveBallot(_29517).x) == countbits((WaveGetLaneIndex() >= 32u) ? 4294967295u : ((1u << (WaveGetLaneIndex() & 31u)) - 1u)))
-                {
-                    uint _29542;
-                    uint tl_171_480 = _50.Load<uint>(((((_171 + 480u) >> 5u) << 2u) >> 2u) * 4 + 0);
-                    uint s_171_480 = min(tl_171_480, NULL_SLOT);
-                    RWByteAddressBuffer h_uav_raw_171_480 = heap_uav_raw(s_171_480);
-                    uint sh_171_480 = view_shifts.Load<uint>(min(s_171_480, 2097151u) * 4);
-                    h_uav_raw_171_480.InterlockedAdd(shifted_by(sh_171_480, (min((_29512 * 4u), 2147483584u) >> 2u) * 4 + 0), _29519, _29542);
-                }
-            }
-            _29510 = 1u ^ uint(_29514);
-        }
-        else
-        {
-            _29510 = 0u;
-        }
-        uint _29508 = _29507 + 1u;
-        if ((countbits(WaveActiveBallot(0u != _29510).x) != 0u) && (_29508 < 4096u))
-        {
-            _29507 = _29508;
-            _29509 = _29510;
-            continue;
-        }
-        else
-        {
-            break;
+            uint _29542;
+            uint tl_171_480 = _50.Load<uint>(((((_171 + 480u) >> 5u) << 2u) >> 2u) * 4 + 0);
+            uint s_171_480 = min(tl_171_480, NULL_SLOT);
+            RWByteAddressBuffer h_uav_raw_171_480 = heap_uav_raw(s_171_480);
+            uint sh_171_480 = view_shifts.Load<uint>(min(s_171_480, 2097151u) * 4);
+            h_uav_raw_171_480.InterlockedAdd(shifted_by(sh_171_480, (min((_29450 * 4u), 2147483584u) >> 2u) * 4 + 0), countbits(bin_b_lanes.x), _29542);
         }
     }
 }

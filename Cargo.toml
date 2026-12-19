@@ -3,24 +3,25 @@ resolver = "3"
 members = ["crates/*", "apps/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.10.0"
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.88"
 license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]
 # Internal crates
-larp-core = { path = "crates/larp-core" }
-larp-pe = { path = "crates/larp-pe" }
-larp-loader = { path = "crates/larp-loader" }
-larp-hle = { path = "crates/larp-hle" }
-larp-gpu = { path = "crates/larp-gpu" }
-larp-shader = { path = "crates/larp-shader" }
-larp-formats = { path = "crates/larp-formats" }
-larp-pipeline = { path = "crates/larp-pipeline" }
-larp-game = { path = "crates/larp-game" }
-larp-tracy = { path = "crates/larp-tracy" }
+clancy-core = { path = "crates/clancy-core" }
+clancy-pe = { path = "crates/clancy-pe" }
+clancy-loader = { path = "crates/clancy-loader" }
+clancy-hle = { path = "crates/clancy-hle" }
+clancy-gpu = { path = "crates/clancy-gpu" }
+clancy-shader = { path = "crates/clancy-shader" }
+clancy-formats = { path = "crates/clancy-formats" }
+clancy-pipeline = { path = "crates/clancy-pipeline" }
+clancy-game = { path = "crates/clancy-game" }
+clancy-tracy = { path = "crates/clancy-tracy" }
+clancy-net = { path = "crates/clancy-net" }
 
 # External crates
 anyhow = "1.0.104"
@@ -31,18 +32,27 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 object = { version = "0.41.0", default-features = false, features = ["read_core", "pe", "coff", "archive", "std"] }
 windows-sys = "0.61.2"
 windows = "0.62.2"
+windows-core = "0.62.2"
 blake3 = "1.8.7"
 memchr = "2.8.3"
 # x86-64 instruction decoding, for the loader's search of title code (MIT).
 iced-x86 = { version = "1.22.0", default-features = false, features = ["std", "decoder", "instr_info"] }
 # SIMD-accelerated pure-Rust zlib/deflate (Zlib license, runtime AVX2/SSE4.2 dispatch).
 zlib-rs = { version = "0.6.8", default-features = false, features = ["std"] }
-# BCPack decoding, AVX2 with a scalar fallback (MIT OR Apache-2.0).
-fast-bcpack = "=0.2.0"
+# Whole-buffer zlib inflate for DirectStorage requests of known size
+# (libdeflater, Apache-2.0; it bundles libdeflate, MIT, built with the host C compiler).
+libdeflater = "1.27.1"
 walkdir = "2.5.1"
+# 7z archives read in the launcher (OptiScaler's release; Windows 10's tar has no 7z):
+# pure Rust, Apache-2.0; LZMA, LZMA2 and BCJ2 only (no default features).
+sevenz-rust2 = { version = "0.21.6", default-features = false }
 # Opus decoding for the console's audio decoder (BSD-3-Clause, pure Rust).
 opus-pure = "0.2.4"
-# The `larp` binary's global allocator (MIT; Microsoft's mimalloc, built
+# BCPack decoding with AVX2 picked at run time (MIT OR Apache-2.0, pure
+# Rust, no dependencies), behind CLANCY_FAST_BCPACK; pinned: its tests in
+# clancy-formats compare this version's bytes with clancy's own decoder.
+fast-bcpack = "=0.2.0"
+# The `clancy` binary's global allocator (MIT; Microsoft's mimalloc, built
 # from C++ source with the host compiler, no malloc override).
 mimalloc = { version = "0.1.52", default-features = false }
 
@@ -69,18 +79,18 @@ opt-level = 2
 
 [profile.release]
 debug = "line-tables-only"
-# Across crates: every title call enters `larp-hle` and crosses into
-# `larp-gpu`, and without this nothing is inlined over that line.
+# Across crates: every title call enters `clancy-hle` and crosses into
+# `clancy-gpu`, and without this nothing is inlined over that line.
 lto = "thin"
 
 # The development build: release code generation plus the `diagnostics`
-# feature (`cargo build --profile diag -p larp --features diagnostics`),
+# feature (`cargo build --profile diag -p clancy --features diagnostics`),
 # kept in its own folder so it does not evict the plain release build.
 [profile.diag]
 inherits = "release"
 
 # The profiling build: release code generation plus the `tracy` feature
-# (`cargo build --profile tracy -p larp --features tracy`), in its own
+# (`cargo build --profile tracy -p clancy --features tracy`), in its own
 # folder beside release and diag.
 [profile.tracy]
 inherits = "release"

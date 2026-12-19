@@ -6,8 +6,8 @@ SCRIPT_PATH="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
 # shellcheck source=/dev/null
 source "$SCRIPT_DIR/common.sh"
 
-REPO_ROOT="$(larp_repo_root)"
-TOOLCHAIN_DEFAULT="$(larp_toolchain_channel "$REPO_ROOT")"
+REPO_ROOT="$(clancy_repo_root)"
+TOOLCHAIN_DEFAULT="$(clancy_toolchain_channel "$REPO_ROOT")"
 
 PROFILE="release"
 FEATURES=()
@@ -19,7 +19,7 @@ usage() {
   cat <<'EOF'
 Usage: linux/build.sh [options] [-- cargo-args...]
 
-Cross-compile larp.exe (x86_64-pc-windows-msvc) and shaders on Linux.
+Cross-compile clancy.exe (x86_64-pc-windows-msvc) and shaders on Linux.
 
 Options:
   --diag               Build with profile 'diag' and '--features diagnostics'
@@ -76,7 +76,7 @@ done
 
 if [[ "${#missing_tools[@]}" -gt 0 ]]; then
   if [[ "$CHECK_DEPS" -eq 0 ]]; then
-    larp_reexec_in_nix "$REPO_ROOT" "$SCRIPT_PATH" "${ORIG_ARGS[@]}" || true
+    clancy_reexec_in_nix "$REPO_ROOT" "$SCRIPT_PATH" "${ORIG_ARGS[@]}" || true
   fi
   printf 'error: missing required build tool(s): %s\n\n' "${missing_tools[*]}" >&2
   if [[ -f "$REPO_ROOT/flake.nix" ]]; then
@@ -94,7 +94,8 @@ EOF
 fi
 
 export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-$TOOLCHAIN_DEFAULT}"
-export RUSTFLAGS="${RUSTFLAGS:--C target-cpu=x86-64-v3}"
+# No target-cpu: the binary runs on any x86-64 CPU; the code picks its SIMD paths at run time.
+export RUSTFLAGS="${RUSTFLAGS:-}"
 
 if ! command -v rustup >/dev/null 2>&1; then
   printf 'error: rustup is required to manage the %s Windows MSVC target.\n' "$RUSTUP_TOOLCHAIN" >&2
@@ -128,7 +129,7 @@ fi
 build_cmd=(
   cargo xwin build
   --profile "$PROFILE"
-  -p larp
+  -p clancy
   --target x86_64-pc-windows-msvc
   --xwin-arch x86_64
 )
@@ -144,7 +145,7 @@ cd "$REPO_ROOT"
 "${build_cmd[@]}"
 
 profile_dir="$PROFILE"
-exe_path="$REPO_ROOT/target/x86_64-pc-windows-msvc/$profile_dir/larp.exe"
+exe_path="$REPO_ROOT/target/x86_64-pc-windows-msvc/$profile_dir/clancy.exe"
 dxil_count="$(find "$REPO_ROOT/target/shader-replace" -maxdepth 1 -type f -name '*.dxil' 2>/dev/null | wc -l)"
 
 if [[ ! -f "$exe_path" ]]; then
