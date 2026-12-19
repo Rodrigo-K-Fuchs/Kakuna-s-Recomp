@@ -3,7 +3,7 @@
 **Clancy roda o jogo de Xbox Series no Windows**, usando a **sua própria cópia**
 do jogo. Ele não vem com o jogo: você precisa ter a pasta do jogo.
 
-> 🇺🇸 [Read in English](README.md)
+> 🇺🇸 [Read in English](README-clancy.md)
 
 > **Discord:** [discord.gg/CTUvmvEMRu](https://discord.gg/CTUvmvEMRu): ajuda, novidades e a
 > comunidade, em português e inglês. Apoie a Clancy: [livepix.gg/ka1qux](https://livepix.gg/ka1qux).
@@ -200,7 +200,7 @@ resolução menor, ou com um processador mais lento, aparece como mais FPS.
 | Outro problema | Na página **Suporte**, em *Logs para relatar um bug*, clique em **Gerar zip** e abra uma [issue](https://github.com/ka1qux/clancy-larp/issues) com ele. O Suporte também mostra o último crash do jogo com o que tentar. |
 
 O resto da documentação (opções avançadas, como funciona, compilar a partir
-do código) está no [README em inglês](README.md).
+do código) está no [README em inglês](README-clancy.md).
 
 ## Apoie
 
